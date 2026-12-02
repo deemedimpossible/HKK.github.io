@@ -1,3 +1,4 @@
+import { onAuthStateChanged, signInWithPopup, type User } from 'firebase/auth';
 import { ArrowRight, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import heroLoungeImg from './assets/images/hero_concierge_lounge_1796195351619.jpg';
@@ -6,6 +7,7 @@ import { BoardingPassPreview } from './components/BoardingPassPreview';
 import { ConfettiCanvas } from './components/ConfettiCanvas';
 import { InquiryWizard } from './components/InquiryWizard';
 import { MyRequestsPage } from './components/MyRequestsPage';
+import { OwnerDashboardPage } from './components/OwnerDashboardPage';
 import {
   createRequestId,
   loadSubmittedRequests,
@@ -13,13 +15,15 @@ import {
   type SubmittedRequest,
 } from './data/requestHistory';
 import { INITIAL_FORM_STATE, type TravelFormState } from './data/travelForm';
+import { auth, googleProvider, OWNER_ADMIN_EMAIL } from './firebase';
 
-type AppPage = 'form' | 'about' | 'trips';
+type AppPage = 'form' | 'about' | 'trips' | 'owner';
 
 function resolvePageFromHash(): AppPage {
   if (typeof window === 'undefined') return 'form';
   if (window.location.hash === '#about') return 'about';
   if (window.location.hash === '#trips' || window.location.hash === '#requests') return 'trips';
+  if (window.location.hash === '#owner' || window.location.hash === '#admin') return 'owner';
   return 'form';
 }
 
@@ -32,6 +36,20 @@ export default function App() {
   const [editingRequestId, setEditingRequestId] = useState<string | null>(null);
   const [confettiKey, setConfettiKey] = useState<number>(0);
   const [requests, setRequests] = useState<SubmittedRequest[]>(() => loadSubmittedRequests());
+  const [authUser, setAuthUser] = useState<User | null>(auth.currentUser);
+
+  const isAuthorizedOwner = Boolean(
+    authUser &&
+      authUser.email?.toLowerCase() === OWNER_ADMIN_EMAIL &&
+      authUser.emailVerified
+  );
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (nextUser) => {
+      setAuthUser(nextUser);
+    });
+    return () => unsub();
+  }, []);
 
   useEffect(() => {
     saveSubmittedRequests(requests);
@@ -55,7 +73,9 @@ export default function App() {
       if (
         window.location.hash === '#about' ||
         window.location.hash === '#trips' ||
-        window.location.hash === '#requests'
+        window.location.hash === '#requests' ||
+        window.location.hash === '#owner' ||
+        window.location.hash === '#admin'
       ) {
         window.history.pushState(null, '', hashId);
       } else {
@@ -71,8 +91,9 @@ export default function App() {
     }
   };
 
-  const openPage = (target: 'about' | 'trips') => {
-    const targetHash = target === 'about' ? '#about' : '#trips';
+  const openPage = (target: 'about' | 'trips' | 'owner') => {
+    const targetHash =
+      target === 'about' ? '#about' : target === 'trips' ? '#trips' : '#owner';
     setPage(target);
     if (typeof window !== 'undefined') {
       if (window.location.hash !== targetHash) {
@@ -240,6 +261,22 @@ export default function App() {
             >
               About Us
             </a>
+            {isAuthorizedOwner && (
+              <a
+                href="#owner"
+                onClick={(e) => {
+                  e.preventDefault();
+                  openPage('owner');
+                }}
+                className={`hover:text-[#18181B] transition-colors whitespace-nowrap shrink-0 ${
+                  page === 'owner'
+                    ? 'text-[#1E3A8A] underline underline-offset-4'
+                    : ''
+                }`}
+              >
+                Owner Dashboard
+              </a>
+            )}
           </nav>
 
           <div className="flex items-center gap-3 shrink-0">
@@ -261,6 +298,11 @@ export default function App() {
         {page === 'about' ? (
           <AboutUsPage
             onStartInquiry={() => navigateToFormSection('#inquiry-studio')}
+            onBackHome={() => navigateToFormSection('#top')}
+          />
+        ) : page === 'owner' ? (
+          <OwnerDashboardPage
+            soundEnabled={soundEnabled}
             onBackHome={() => navigateToFormSection('#top')}
           />
         ) : page === 'trips' ? (
@@ -314,6 +356,15 @@ export default function App() {
                     >
                       About Us
                     </button>
+                    {isAuthorizedOwner && (
+                      <button
+                        type="button"
+                        onClick={() => openPage('owner')}
+                        className="md:hidden inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-[#1E3A8A] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded-lg transition-colors whitespace-nowrap"
+                      >
+                        Owner Dashboard
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setSoundEnabled((s) => !s)}
@@ -443,6 +494,37 @@ export default function App() {
             >
               About Us
             </button>
+            {isAuthorizedOwner ? (
+              <button
+                type="button"
+                onClick={() => openPage('owner')}
+                className="hover:text-[#18181B] underline underline-offset-4 transition-colors"
+              >
+                Owner Dashboard
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const cred = await signInWithPopup(auth, googleProvider);
+                    if (
+                      cred.user.email?.toLowerCase() === OWNER_ADMIN_EMAIL &&
+                      cred.user.emailVerified
+                    ) {
+                      openPage('owner');
+                    } else {
+                      openPage('owner');
+                    }
+                  } catch {
+                    openPage('owner');
+                  }
+                }}
+                className="hover:text-[#18181B] underline underline-offset-4 transition-colors"
+              >
+                Owner Sign In
+              </button>
+            )}
             <a
               href="https://forms.gle/r4gAQt6P3iyLBBjs9"
               target="_blank"

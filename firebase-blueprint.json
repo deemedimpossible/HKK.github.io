@@ -1,0 +1,150 @@
+{
+  "entities": {
+    "TravelInquiry": {
+      "title": "TravelInquiry",
+      "description": "A submitted preliminary travel brief from a traveler for HKK Concierge review.",
+      "type": "object",
+      "properties": {
+        "referenceCode": {
+          "type": "string",
+          "description": "Generated concierge reference code (e.g., HKK-ABCD-26).",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "travelerName": {
+          "type": "string",
+          "description": "Optional name provided by the traveler.",
+          "maxLength": 100
+        },
+        "travelerContact": {
+          "type": "string",
+          "description": "Optional contact email, phone, or handle provided by the traveler.",
+          "maxLength": 160
+        },
+        "flightBooked": {
+          "type": "string",
+          "enum": ["Yes", "No"],
+          "description": "Whether the traveler has already booked flights."
+        },
+        "destination": {
+          "type": "string",
+          "description": "Target city, airport, or country.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "flightNumber": {
+          "type": "string",
+          "description": "Optional airline flight number when flight is booked.",
+          "maxLength": 40
+        },
+        "travelMonth": {
+          "type": "string",
+          "description": "Target travel month when flight is not booked yet.",
+          "maxLength": 24
+        },
+        "duration": {
+          "type": "string",
+          "description": "Approximate trip duration bucket.",
+          "maxLength": 24
+        },
+        "landDate": {
+          "type": "string",
+          "description": "Landing date (YYYY-MM-DD) when flight is booked.",
+          "maxLength": 20
+        },
+        "returnDate": {
+          "type": "string",
+          "description": "Return date (YYYY-MM-DD) when flight is booked.",
+          "maxLength": 20
+        },
+        "firstTime": {
+          "type": "string",
+          "enum": ["Yes", "No", ""],
+          "description": "Whether this is the traveler's first visit."
+        },
+        "budget": {
+          "type": "string",
+          "enum": ["100-150", "151-200", "201-250", "251-300", "300-400", "400-500", "500+"],
+          "description": "Nightly hotel budget tier in USD."
+        },
+        "highlights": {
+          "type": "string",
+          "description": "Past highlights for returning visitors.",
+          "maxLength": 1200
+        },
+        "missed": {
+          "type": "string",
+          "description": "Places missed on prior trips.",
+          "maxLength": 1200
+        },
+        "excitedFor": {
+          "type": "string",
+          "description": "Top priorities for first-time visitors.",
+          "maxLength": 1200
+        },
+        "googleFormStatus": {
+          "type": "string",
+          "enum": ["synced", "unverified", "unavailable"],
+          "description": "Delivery status of the upstream Google Form backup POST."
+        },
+        "ownerStatus": {
+          "type": "string",
+          "enum": ["New", "Reviewing", "Itinerary Sent", "Booked", "Archived"],
+          "description": "Concierge workflow status managed strictly by the owner."
+        },
+        "ownerNotes": {
+          "type": "string",
+          "description": "Private concierge notes added by the owner.",
+          "maxLength": 2000
+        },
+        "source": {
+          "type": "string",
+          "description": "Origin surface or host where the inquiry was submitted.",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when inquiry was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when inquiry was last modified."
+        }
+      },
+      "required": [
+        "referenceCode",
+        "travelerName",
+        "travelerContact",
+        "flightBooked",
+        "destination",
+        "flightNumber",
+        "travelMonth",
+        "duration",
+        "landDate",
+        "returnDate",
+        "firstTime",
+        "budget",
+        "highlights",
+        "missed",
+        "excitedFor",
+        "googleFormStatus",
+        "ownerStatus",
+        "ownerNotes",
+        "source",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/inquiries/{inquiryId}": {
+      "schema": {
+        "$ref": "#/entities/TravelInquiry"
+      },
+      "description": "Publicly submittable travel inquiry dropbox; readable, queryable, updatable, and deletable exclusively by kevin.kwok24@gmail.com."
+    }
+  }
+}

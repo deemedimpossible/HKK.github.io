@@ -4,6 +4,8 @@ export interface TravelFormState {
   flightBooked: YesNo;
   destination: string;
   flightNumber: string;
+  travelerName?: string;
+  travelerContact?: string;
   // Branch: No flight booked yet
   travelMonth: string;
   duration: string;
@@ -24,6 +26,8 @@ export const INITIAL_FORM_STATE: TravelFormState = {
   flightBooked: '',
   destination: '',
   flightNumber: '',
+  travelerName: '',
+  travelerContact: '',
   travelMonth: '',
   duration: '',
   landDate: '',

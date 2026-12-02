@@ -159,6 +159,8 @@ export function MyRequestsPage({
           ? {
               flightBooked: 'No' as const,
               destination: draftForm.destination.trim(),
+              travelerName: (draftForm.travelerName || '').trim(),
+              travelerContact: (draftForm.travelerContact || '').trim(),
               travelMonth: draftForm.travelMonth,
               duration: draftForm.duration,
               budget: draftForm.budget,
@@ -167,6 +169,8 @@ export function MyRequestsPage({
               flightBooked: 'Yes' as const,
               destination: draftForm.destination.trim(),
               flightNumber: draftForm.flightNumber.trim().toUpperCase(),
+              travelerName: (draftForm.travelerName || '').trim(),
+              travelerContact: (draftForm.travelerContact || '').trim(),
               landDate: draftForm.landDate,
               returnDate: draftForm.returnDate,
               firstTime: draftForm.firstTime,

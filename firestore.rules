@@ -1,0 +1,144 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwnerAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'kevin.kwok24@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidTravelInquiry(data) {
+      return data.keys().hasAll([
+          'referenceCode',
+          'travelerName',
+          'travelerContact',
+          'flightBooked',
+          'destination',
+          'flightNumber',
+          'travelMonth',
+          'duration',
+          'landDate',
+          'returnDate',
+          'firstTime',
+          'budget',
+          'highlights',
+          'missed',
+          'excitedFor',
+          'googleFormStatus',
+          'ownerStatus',
+          'ownerNotes',
+          'source',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'referenceCode',
+          'travelerName',
+          'travelerContact',
+          'flightBooked',
+          'destination',
+          'flightNumber',
+          'travelMonth',
+          'duration',
+          'landDate',
+          'returnDate',
+          'firstTime',
+          'budget',
+          'highlights',
+          'missed',
+          'excitedFor',
+          'googleFormStatus',
+          'ownerStatus',
+          'ownerNotes',
+          'source',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.referenceCode is string
+        && data.referenceCode.size() >= 4
+        && data.referenceCode.size() <= 32
+        && data.referenceCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.travelerName is string
+        && data.travelerName.size() <= 100
+        && data.travelerContact is string
+        && data.travelerContact.size() <= 160
+        && data.flightBooked in ['Yes', 'No']
+        && data.destination is string
+        && data.destination.size() >= 1
+        && data.destination.size() <= 200
+        && data.flightNumber is string
+        && data.flightNumber.size() <= 40
+        && data.travelMonth is string
+        && data.travelMonth.size() <= 24
+        && data.duration is string
+        && data.duration.size() <= 24
+        && data.landDate is string
+        && data.landDate.size() <= 20
+        && data.returnDate is string
+        && data.returnDate.size() <= 20
+        && data.firstTime in ['Yes', 'No', '']
+        && data.budget in ['100-150', '151-200', '201-250', '251-300', '300-400', '400-500', '500+']
+        && data.highlights is string
+        && data.highlights.size() <= 1200
+        && data.missed is string
+        && data.missed.size() <= 1200
+        && data.excitedFor is string
+        && data.excitedFor.size() <= 1200
+        && data.googleFormStatus in ['synced', 'unverified', 'unavailable']
+        && data.ownerStatus in ['New', 'Reviewing', 'Itinerary Sent', 'Booked', 'Archived']
+        && data.ownerNotes is string
+        && data.ownerNotes.size() <= 2000
+        && data.source is string
+        && data.source.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isOwnerAdmin();
+      allow list: if isOwnerAdmin();
+
+      allow create: if isValidId(inquiryId)
+        && isValidTravelInquiry(incoming())
+        && incoming().ownerStatus == 'New'
+        && incoming().ownerNotes == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(inquiryId)
+        && isOwnerAdmin()
+        && isValidTravelInquiry(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'ownerStatus',
+          'ownerNotes',
+          'updatedAt',
+          'googleFormStatus'
+        ]);
+
+      allow delete: if isValidId(inquiryId) && isOwnerAdmin();
+    }
+  }
+}

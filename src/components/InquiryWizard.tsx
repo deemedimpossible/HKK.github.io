@@ -220,6 +220,8 @@ export function InquiryWizard({
           ? {
               flightBooked: 'No' as const,
               destination: form.destination.trim(),
+              travelerName: (form.travelerName || '').trim(),
+              travelerContact: (form.travelerContact || '').trim(),
               travelMonth: form.travelMonth,
               duration: form.duration,
               budget: form.budget,
@@ -228,6 +230,8 @@ export function InquiryWizard({
               flightBooked: 'Yes' as const,
               destination: form.destination.trim(),
               flightNumber: form.flightNumber.trim().toUpperCase(),
+              travelerName: (form.travelerName || '').trim(),
+              travelerContact: (form.travelerContact || '').trim(),
               landDate: form.landDate,
               returnDate: form.returnDate,
               firstTime: form.firstTime,
@@ -1121,6 +1125,44 @@ export function InquiryWizard({
                   }}
                   isStandaloneHeading
                 />
+              </div>
+            )}
+
+            {/* OPTIONAL TRAVELER NAME & CONTACT ON STEP 4 */}
+            {step === 4 && (
+              <div className="mt-8 pt-6 border-t border-[#EFECE4]">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="text-sm font-medium text-[#18181B]">
+                    Your name &amp; best contact
+                  </span>
+                  <span className="text-xs text-stone-500">
+                    Optional — helps us follow up on your brief
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                  <input
+                    type="text"
+                    maxLength={100}
+                    value={form.travelerName || ''}
+                    onChange={(e) =>
+                      onChangeForm((prev) => ({ ...prev, travelerName: e.target.value }))
+                    }
+                    placeholder="Your name (optional)"
+                    aria-label="Your name (optional)"
+                    className="w-full px-3.5 py-2.5 text-sm text-[#18181B] bg-[#F7F5F0]/60 border border-[#D6CFC2] rounded-xl focus:outline-none focus:border-[#1E3A8A] focus:bg-white transition-colors"
+                  />
+                  <input
+                    type="text"
+                    maxLength={160}
+                    value={form.travelerContact || ''}
+                    onChange={(e) =>
+                      onChangeForm((prev) => ({ ...prev, travelerContact: e.target.value }))
+                    }
+                    placeholder="Email or phone (optional)"
+                    aria-label="Email or phone (optional)"
+                    className="w-full px-3.5 py-2.5 text-sm text-[#18181B] bg-[#F7F5F0]/60 border border-[#D6CFC2] rounded-xl focus:outline-none focus:border-[#1E3A8A] focus:bg-white transition-colors"
+                  />
+                </div>
               </div>
             )}
           </motion.div>

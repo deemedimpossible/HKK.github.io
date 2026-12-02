@@ -161,21 +161,43 @@ async function startServer() {
         }
       }
 
-      const upstream = await fetch(GOOGLE_FORM_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: params.toString(),
-        redirect: 'manual',
-      });
+      let fbzxToken = '';
+      try {
+        const viewRes = await fetch(
+          'https://docs.google.com/forms/d/e/1FAIpQLSctchXmi4M5oOlYtXTt2WuR83dav5rMOFB9wvUyhsEBBZO-6w/viewform'
+        );
+        if (viewRes.ok) {
+          const viewHtml = await viewRes.text();
+          fbzxToken = viewHtml.match(/name="fbzx" value="([^"]+)"/)?.[1] || '';
+        }
+      } catch {
+        // Proceed even if viewform preflight fails
+      }
 
-      // Google Forms returns 200 on the confirmation page (or 302 redirect on some configurations)
-      if (upstream.status >= 400) {
-        res.status(502).json({
-          error: 'Could not reach the Google Form submission endpoint. Please try again.',
+      if (fbzxToken) {
+        params.append('fbzx', fbzxToken);
+        params.append('dlut', String(Date.now()));
+      }
+
+      let googleFormSynced = false;
+      try {
+        const upstream = await fetch(GOOGLE_FORM_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: params.toString(),
+          redirect: 'follow',
         });
-        return;
+
+        if (upstream.ok) {
+          const responseHtml = await upstream.text();
+          googleFormSynced =
+            responseHtml.includes('freebirdFormviewerViewResponseConfirmationMessage') ||
+            responseHtml.includes('Your response has been recorded');
+        }
+      } catch {
+        googleFormSynced = false;
       }
 
       const referenceCode = `HKK-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${new Date()
@@ -186,6 +208,7 @@ async function startServer() {
       res.json({
         ok: true,
         referenceCode,
+        googleFormSynced,
         submittedAt: new Date().toISOString(),
       });
     } catch (err) {

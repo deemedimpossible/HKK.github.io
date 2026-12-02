@@ -54,12 +54,12 @@ export function AboutUsPage({ onStartInquiry, onBackHome }: AboutUsPageProps) {
             HKK Concierge Travel · About Us · Heather &amp; Kevin
           </div>
           <h1 className="font-display text-4xl sm:text-5xl font-medium tracking-tight text-[#18181B] mt-3 leading-[1.1] text-balance">
-            150 days across Japan, and a shared love for thoughtful travel.
+            150+ days across Japan, and a shared love for thoughtful travel.
           </h1>
           <p className="text-base text-stone-600 leading-relaxed mt-4 max-w-xl">
             HKK Concierge Travel grew out of the trips we plan for ourselves—slow mornings,
             backstreet dining, reliable rail connections, and stays that feel rooted in where you
-            are. Together, we have spent a combined 150 vacation days exploring Japan, got engaged
+            are. Together, we have spent a combined 150+ days exploring Japan, got engaged
             in Kyushu, and are already counting down to our next return trip in January 2027.
           </p>
 

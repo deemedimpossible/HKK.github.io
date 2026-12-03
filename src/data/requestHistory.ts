@@ -1,6 +1,10 @@
 import type { TravelFormState } from './travelForm';
 
-export type RequestTrackingStatus = 'Submitted' | 'Updated Locally' | 'Re-submitted';
+export type RequestTrackingStatus =
+  | 'Submitted'
+  | 'Updated Locally'
+  | 'Dates Confirmed'
+  | 'Re-submitted';
 
 export type HotelBookingStatus = 'Shortlisted' | 'Reserved' | 'Confirmed';
 

@@ -186,6 +186,51 @@ export default function App() {
     navigateToFormSection('#inquiry-studio');
   };
 
+  const handleProceedWithDates = (startYmd: string, endYmd: string, req?: SubmittedRequest) => {
+    const startMatch = startYmd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const monthNames = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    const derivedMonth = startMatch ? (monthNames[Number(startMatch[2]) - 1] ?? '') : '';
+
+    if (req) {
+      setForm({
+        ...req.form,
+        landDate: startYmd,
+        returnDate: endYmd || startYmd,
+        travelMonth: req.form.travelMonth || derivedMonth,
+        highlights: [...req.form.highlights] as [string, string, string],
+        excitedFor: [...req.form.excitedFor] as [string, string, string],
+      });
+      setEditingRequestId(req.id);
+      setSubmittedRef(null);
+      setStep(3);
+    } else {
+      setForm({
+        ...INITIAL_FORM_STATE,
+        flightBooked: 'Yes',
+        landDate: startYmd,
+        returnDate: endYmd || startYmd,
+        travelMonth: derivedMonth,
+      });
+      setEditingRequestId(null);
+      setSubmittedRef(null);
+      setStep(2);
+    }
+    navigateToFormSection('#inquiry-studio');
+  };
+
   const handleUpdateRequest = (updated: SubmittedRequest) => {
     setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
   };
@@ -315,6 +360,7 @@ export default function App() {
             onUpdateRequest={handleUpdateRequest}
             onDeleteRequest={handleDeleteRequest}
             onLoadInWizard={handleLoadInWizard}
+            onProceedWithDates={handleProceedWithDates}
             onStartNewInquiry={handleStartNewInquiry}
             onBackHome={() => navigateToFormSection('#top')}
           />

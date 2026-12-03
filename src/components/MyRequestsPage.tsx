@@ -36,11 +36,116 @@ interface MyRequestsPageProps {
   onUpdateRequest: (updated: SubmittedRequest) => void;
   onDeleteRequest: (id: string) => void;
   onLoadInWizard: (req: SubmittedRequest) => void;
+  onProceedWithDates?: (startYmd: string, endYmd: string, req?: SubmittedRequest) => void;
   onStartNewInquiry: () => void;
   onBackHome: () => void;
 }
 
 type FlightFilter = 'all' | 'Yes' | 'No';
+
+const ISO_YMD_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+function getLocalTodayYmd(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatNightOrDayLabel(nights: number | null): string {
+  if (nights === null || nights < 0) return '';
+  if (nights === 0) return ' (1 day)';
+  return ` (${nights} ${nights === 1 ? 'night' : 'nights'})`;
+}
+
+function resolveTripWindowBounds(
+  req: SubmittedRequest,
+  todayYmd: string
+): { startYmd: string | null; endYmd: string | null } {
+  const f = req.form;
+  if (f.flightBooked === 'Yes' && ISO_YMD_REGEX.test(f.landDate)) {
+    const endYmd = ISO_YMD_REGEX.test(f.returnDate) ? f.returnDate : f.landDate;
+    return { startYmd: f.landDate, endYmd };
+  }
+
+  const ws = normalizeWorkspace(req.workspace);
+  const selected = ws.selectedDates.filter((d) => ISO_YMD_REGEX.test(d)).sort();
+  if (selected.length > 0) {
+    return { startYmd: selected[0], endYmd: selected[selected.length - 1] };
+  }
+
+  const hotelDates = ws.hotelBookings
+    .filter((b) => ISO_YMD_REGEX.test(b.checkIn))
+    .sort((a, b) => a.checkIn.localeCompare(b.checkIn));
+  if (hotelDates.length > 0) {
+    const first = hotelDates[0];
+    return {
+      startYmd: first.checkIn,
+      endYmd: ISO_YMD_REGEX.test(first.checkOut) ? first.checkOut : first.checkIn,
+    };
+  }
+
+  if (f.travelMonth) {
+    const monthIdx = MONTHS.findIndex(
+      (m) => m.name.toLowerCase() === f.travelMonth.trim().toLowerCase()
+    );
+    if (monthIdx >= 0) {
+      const monthNum = monthIdx + 1;
+      const [curYStr, curMStr] = todayYmd.split('-');
+      const curY = Number(curYStr);
+      const curM = Number(curMStr);
+      const targetYear = monthNum >= curM ? curY : curY + 1;
+      const monthStr = String(monthNum).padStart(2, '0');
+      const lastDay = String(new Date(targetYear, monthNum, 0).getDate()).padStart(2, '0');
+      return {
+        startYmd: `${targetYear}-${monthStr}-01`,
+        endYmd: `${targetYear}-${monthStr}-${lastDay}`,
+      };
+    }
+  }
+
+  return { startYmd: null, endYmd: null };
+}
+
+function findMostRecentUpcomingTripId(requests: SubmittedRequest[]): string {
+  if (requests.length === 0) return '';
+  const todayYmd = getLocalTodayYmd();
+
+  const annotated = requests.map((req) => {
+    const bounds = resolveTripWindowBounds(req, todayYmd);
+    const updatedMs = new Date(req.updatedAt || req.submittedAt || 0).getTime() || 0;
+    return { req, ...bounds, updatedMs };
+  });
+
+  // Upcoming dated trips (haven't ended yet): pick the soonest upcoming trip, tie-breaking by most recently updated
+  const upcomingDated = annotated
+    .filter((item) => item.startYmd !== null && item.endYmd !== null && item.endYmd >= todayYmd)
+    .sort((a, b) => {
+      const dateCmp = (a.startYmd as string).localeCompare(b.startYmd as string);
+      if (dateCmp !== 0) return dateCmp;
+      return b.updatedMs - a.updatedMs;
+    });
+  if (upcomingDated.length > 0) {
+    return upcomingDated[0].req.id;
+  }
+
+  // Next, undated trips (in progress/planning): pick most recently updated
+  const undated = annotated
+    .filter((item) => item.startYmd === null)
+    .sort((a, b) => b.updatedMs - a.updatedMs);
+  if (undated.length > 0) {
+    return undated[0].req.id;
+  }
+
+  // Fallback if all trips are in the past: pick the most recent past trip
+  const pastSorted = [...annotated].sort((a, b) => {
+    const endCmp = (b.endYmd ?? '').localeCompare(a.endYmd ?? '');
+    if (endCmp !== 0) return endCmp;
+    return b.updatedMs - a.updatedMs;
+  });
+  return pastSorted[0]?.req.id ?? requests[0].id;
+}
 
 export function MyRequestsPage({
   requests,
@@ -48,6 +153,7 @@ export function MyRequestsPage({
   onUpdateRequest,
   onDeleteRequest,
   onLoadInWizard,
+  onProceedWithDates,
   onStartNewInquiry,
   onBackHome,
 }: MyRequestsPageProps) {
@@ -61,13 +167,21 @@ export function MyRequestsPage({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
-  const [selectedPlannerTripId, setSelectedPlannerTripId] = useState<string>(
-    () => requests[0]?.id ?? ''
-  );
 
-  const effectivePlannerTripId = requests.some((r) => r.id === selectedPlannerTripId)
-    ? selectedPlannerTripId
-    : (requests[0]?.id ?? '');
+  const defaultUpcomingTripId = useMemo(
+    () => findMostRecentUpcomingTripId(requests),
+    [requests]
+  );
+  const [selectedPlannerTripId, setSelectedPlannerTripId] = useState<string>(() =>
+    findMostRecentUpcomingTripId(requests)
+  );
+  const [hubDismissed, setHubDismissed] = useState(false);
+
+  const effectivePlannerTripId = hubDismissed
+    ? ''
+    : requests.some((r) => r.id === selectedPlannerTripId)
+      ? selectedPlannerTripId
+      : defaultUpcomingTripId;
 
   const filteredRequests = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -247,9 +361,9 @@ export function MyRequestsPage({
     const nights = calculateNightCount(f.landDate, f.returnDate);
     const windowStr =
       f.flightBooked === 'Yes'
-        ? `${formatShortDate(f.landDate)} – ${formatShortDate(f.returnDate)}${
-            nights !== null ? ` (${nights}n)` : ''
-          }`
+        ? `${formatShortDate(f.landDate)} – ${formatShortDate(f.returnDate)}${formatNightOrDayLabel(
+            nights
+          )}`
         : `${f.travelMonth} · ${f.duration}`;
 
     const lines = [
@@ -319,18 +433,6 @@ export function MyRequestsPage({
         </button>
       </div>
 
-      {/* Interactive Trip Calendar, Hotel Bookings & Planning Workbook */}
-      <TripPlannerSection
-        requests={requests}
-        selectedTripId={effectivePlannerTripId}
-        soundEnabled={soundEnabled}
-        onSelectTripId={setSelectedPlannerTripId}
-        onUpdateRequest={onUpdateRequest}
-      />
-
-      {/* Trip Cost Estimator */}
-      <TripCostCalculator requests={requests} soundEnabled={soundEnabled} />
-
       {/* Feedback Banner */}
       {feedbackBanner && (
         <div className="mt-6 px-4 py-3 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs font-medium text-[#1E3A8A] flex items-center justify-between gap-4">
@@ -389,15 +491,16 @@ export function MyRequestsPage({
         </div>
       )}
 
-      {/* Empty State */}
+      {/* Empty State OR Bookings List First */}
       {requests.length === 0 ? (
         <div className="mt-8 bg-white border border-[#E4DFD5] rounded-2xl p-8 sm:p-12 text-center shadow-sm">
           <h2 className="font-display text-2xl sm:text-3xl font-medium text-[#18181B]">
-            No trips saved yet
+            No trips linked yet
           </h2>
           <p className="text-sm sm:text-base text-stone-600 mt-2 max-w-lg mx-auto leading-relaxed">
-            Once you complete and submit the Boarding Pass Travel Form, your trip will appear here
-            automatically so you can track, edit, or remove it anytime.
+            No trips are linked to your account yet. Once you complete and submit the Boarding Pass
+            Travel Form, your bookings will appear here so you can select one to plan in the Trip
+            Hub.
           </p>
           <button
             type="button"
@@ -417,6 +520,7 @@ export function MyRequestsPage({
       ) : (
         <div className="mt-6 space-y-5">
           {filteredRequests.map((req) => {
+            const isSelectedInHub = effectivePlannerTripId === req.id;
             const isEditing = editingId === req.id && draftForm !== null;
             const f = req.form;
             const code = deriveAirportCode(f.destination);
@@ -436,7 +540,11 @@ export function MyRequestsPage({
             return (
               <article
                 key={req.id}
-                className="bg-white border border-[#E4DFD5] rounded-2xl p-6 sm:p-8 shadow-sm"
+                className={`bg-white border rounded-2xl p-6 sm:p-8 shadow-sm transition-colors ${
+                  isSelectedInHub
+                    ? 'border-[#1E3A8A] ring-1 ring-[#1E3A8A]'
+                    : 'border-[#E4DFD5]'
+                }`}
               >
                 {!isEditing ? (
                   <>
@@ -448,6 +556,12 @@ export function MyRequestsPage({
                         </span>
                         <span aria-hidden="true">·</span>
                         <span>{req.customerStatus}</span>
+                        {isSelectedInHub && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-medium text-[#1E3A8A]">Selected in Trip Hub</span>
+                          </>
+                        )}
                         <span aria-hidden="true">·</span>
                         <span>Submitted {submittedDisplay}</span>
                         {req.updatedAt !== req.submittedAt && (
@@ -483,9 +597,9 @@ export function MyRequestsPage({
                         <dt className="text-xs text-stone-500">Travel Window</dt>
                         <dd className="font-mono-tabular font-medium text-[#18181B] mt-1">
                           {f.flightBooked === 'Yes'
-                            ? `${formatShortDate(f.landDate)} – ${formatShortDate(f.returnDate)}${
-                                nights !== null ? ` (${nights}n)` : ''
-                              }`
+                            ? `${formatShortDate(f.landDate)} – ${formatShortDate(
+                                f.returnDate
+                              )}${formatNightOrDayLabel(nights)}`
                             : `${f.travelMonth} · ${f.duration}`}
                         </dd>
                       </div>
@@ -572,15 +686,24 @@ export function MyRequestsPage({
                           type="button"
                           onClick={() => {
                             playSoftClick(soundEnabled);
-                            setSelectedPlannerTripId(req.id);
-                            document
-                              .querySelector('#trip-workbook')
-                              ?.scrollIntoView({ behavior: 'smooth' });
+                            if (isSelectedInHub) {
+                              document
+                                .querySelector('#trip-workbook')
+                                ?.scrollIntoView({ behavior: 'smooth' });
+                            } else {
+                              setHubDismissed(false);
+                              setSelectedPlannerTripId(req.id);
+                              window.setTimeout(() => {
+                                document
+                                  .querySelector('#trip-workbook')
+                                  ?.scrollIntoView({ behavior: 'smooth' });
+                              }, 60);
+                            }
                           }}
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-lg transition-colors whitespace-nowrap"
                         >
                           <CalendarDays className="w-3.5 h-3.5" />
-                          Open in Workbook
+                          {isSelectedInHub ? 'View in Trip Hub' : 'Open in Trip Hub'}
                         </button>
 
                         <button
@@ -1045,6 +1168,59 @@ export function MyRequestsPage({
             );
           })}
         </div>
+      )}
+
+      {/* Selection Prompt OR Trip Hub Underneath Bookings */}
+      {requests.length > 0 &&
+        (effectivePlannerTripId ? (
+          <TripPlannerSection
+            requests={requests}
+            selectedTripId={effectivePlannerTripId}
+            soundEnabled={soundEnabled}
+            onSelectTripId={(id) => {
+              setHubDismissed(false);
+              setSelectedPlannerTripId(id);
+            }}
+            onUpdateRequest={onUpdateRequest}
+            onProceedWithDates={onProceedWithDates}
+            onClose={() => {
+              setHubDismissed(true);
+              setSelectedPlannerTripId('');
+            }}
+          />
+        ) : (
+          <div className="mt-8 bg-white border border-[#E4DFD5] rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+            <div>
+              <div className="text-xs font-medium text-[#1E3A8A]">
+                Trip Hub · Calendar, Bookings &amp; Workbook
+              </div>
+              <p className="text-sm text-stone-600 mt-1">
+                Select a trip above using <span className="font-medium text-[#18181B]">Open in Trip Hub</span> to open its calendar, hotel bookings, and planning workbook.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                playSoftClick(soundEnabled);
+                setHubDismissed(false);
+                setSelectedPlannerTripId(defaultUpcomingTripId || requests[0].id);
+                window.setTimeout(() => {
+                  document
+                    .querySelector('#trip-workbook')
+                    ?.scrollIntoView({ behavior: 'smooth' });
+                }, 60);
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              <CalendarDays className="w-3.5 h-3.5" />
+              Open Trip Hub
+            </button>
+          </div>
+        ))}
+
+      {/* Trip Cost Estimator Underneath */}
+      {requests.length > 0 && (
+        <TripCostCalculator requests={requests} soundEnabled={soundEnabled} />
       )}
     </motion.div>
   );

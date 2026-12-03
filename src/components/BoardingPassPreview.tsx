@@ -30,7 +30,10 @@ export function BoardingPassPreview({
   const timelineText = (() => {
     if (form.flightBooked === 'Yes') {
       if (form.landDate && form.returnDate) {
-        const nightLabel = nights !== null ? ` (${nights}n)` : '';
+        const nightLabel =
+          nights !== null
+            ? ` (${nights === 0 ? '1 day' : `${nights} ${nights === 1 ? 'night' : 'nights'}`})`
+            : '';
         return `${formatShortDate(form.landDate)} – ${formatShortDate(form.returnDate)}${nightLabel}`;
       }
       if (form.landDate) return `Arriving ${formatShortDate(form.landDate)}`;

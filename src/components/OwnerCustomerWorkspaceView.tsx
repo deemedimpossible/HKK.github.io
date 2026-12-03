@@ -1320,7 +1320,9 @@ export function OwnerCustomerWorkspaceView({
                     <div className="font-mono-tabular text-stone-600 mt-0.5">
                       {b.checkIn ? formatUtcShortDate(b.checkIn) : 'Check-in TBD'} →{' '}
                       {b.checkOut ? formatUtcShortDate(b.checkOut) : 'Check-out TBD'}
-                      {stayNights !== null && stayNights > 0 ? ` (${stayNights}n)` : ''}
+                      {stayNights !== null && stayNights > 0
+                        ? ` (${stayNights} ${stayNights === 1 ? 'night' : 'nights'})`
+                        : ''}
                       {b.confirmationCode ? ` · Ref ${b.confirmationCode}` : ''}
                       {b.nightlyRate ? ` · ${b.nightlyRate}` : ''}
                     </div>

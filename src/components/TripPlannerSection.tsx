@@ -1,5 +1,6 @@
 import { doc, onSnapshot, Timestamp } from 'firebase/firestore';
 import {
+  ArrowRight,
   Bookmark,
   CalendarDays,
   Check,
@@ -12,6 +13,7 @@ import {
   Hotel,
   Loader2,
   MessageSquare,
+  Minimize2,
   NotebookPen,
   Pencil,
   Plus,
@@ -45,6 +47,8 @@ interface TripPlannerSectionProps {
   soundEnabled: boolean;
   onSelectTripId: (id: string) => void;
   onUpdateRequest: (updated: SubmittedRequest) => void;
+  onProceedWithDates?: (startYmd: string, endYmd: string, trip?: SubmittedRequest) => void;
+  onClose?: () => void;
 }
 
 type PlannerTab = 'calendar' | 'hotels' | 'workbook';
@@ -102,6 +106,27 @@ function formatUtcFullDate(ymd: string): string {
     day: 'numeric',
     year: 'numeric',
   });
+}
+
+function formatUtcZoomDate(ymd: string): string {
+  const p = parseIsoYmd(ymd);
+  if (!p) return ymd || '—';
+  const dt = new Date(Date.UTC(p.year, p.month - 1, p.day));
+  return dt.toLocaleDateString('en-US', {
+    timeZone: 'UTC',
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+function deriveDurationFromDayCount(days: number): string {
+  if (days <= 6) return '0-6 days';
+  if (days <= 14) return '7-14 days';
+  if (days <= 21) return '15-21 days';
+  if (days <= 28) return '22-28 days';
+  return '29+ days';
 }
 
 function calcUtcNights(startYmd: string, endYmd: string): number | null {
@@ -186,12 +211,16 @@ export function TripPlannerSection({
   soundEnabled,
   onSelectTripId,
   onUpdateRequest,
+  onProceedWithDates,
+  onClose,
 }: TripPlannerSectionProps) {
   const [standaloneWorkspace, setStandaloneWorkspace] = useState<TripWorkspace>(() =>
     loadStandaloneWorkspace()
   );
   const [activeTab, setActiveTab] = useState<PlannerTab>('calendar');
   const [clickMode, setClickMode] = useState<CalendarClickMode>('inspect');
+  const [calendarZoomed, setCalendarZoomed] = useState(false);
+  const [movedForwardRange, setMovedForwardRange] = useState<string | null>(null);
   const [copiedWorkbook, setCopiedWorkbook] = useState(false);
   const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const syncTimerRef = useRef<number | null>(null);
@@ -199,6 +228,7 @@ export function TripPlannerSection({
     null
   );
   const lastSyncedSigRef = useRef<Record<string, string>>({});
+  const lastAnchoredTripIdRef = useRef<string | null>(null);
   const activeTripRef = useRef<SubmittedRequest | null>(null);
   const onUpdateRequestRef = useRef(onUpdateRequest);
   onUpdateRequestRef.current = onUpdateRequest;
@@ -208,6 +238,9 @@ export function TripPlannerSection({
     return requests.find((r) => r.id === selectedTripId) ?? requests[0];
   }, [requests, selectedTripId]);
   activeTripRef.current = activeTrip;
+
+  const noFlightBooked = !activeTrip || activeTrip.form.flightBooked === 'No';
+  const effectiveClickMode: CalendarClickMode = noFlightBooked ? 'select' : clickMode;
 
   const workspace = useMemo(
     () => (activeTrip ? normalizeWorkspace(activeTrip.workspace) : standaloneWorkspace),
@@ -226,9 +259,16 @@ export function TripPlannerSection({
     return { year: now.getFullYear(), month0: now.getMonth() };
   });
   const [focusedDate, setFocusedDate] = useState<string>(anchorYmd);
+  const [rangeAnchorDate, setRangeAnchorDate] = useState<string | null>(null);
+  const [hoveredDate, setHoveredDate] = useState<string | null>(null);
 
-  // Re-anchor calendar view cleanly when switching trips
+  // Re-anchor calendar view only when switching to a different trip
   useEffect(() => {
+    const tripKey = activeTrip?.id ?? '__standalone__';
+    if (lastAnchoredTripIdRef.current === tripKey) return;
+    lastAnchoredTripIdRef.current = tripKey;
+    setRangeAnchorDate(null);
+    setHoveredDate(null);
     const p = parseIsoYmd(anchorYmd);
     if (p) {
       setViewMonth({ year: p.year, month0: p.month - 1 });
@@ -561,10 +601,41 @@ export function TripPlannerSection({
     [workspace.selectedDates]
   );
 
-  const allSelectedDaysCount = useMemo(() => {
-    const combined = new Set<string>([...flightRangeDates, ...manualSelectedSet]);
-    return combined.size;
+  const previewRangeSet = useMemo(() => {
+    if (effectiveClickMode !== 'select' || !rangeAnchorDate) {
+      return new Set<string>();
+    }
+    const endTarget = hoveredDate ?? rangeAnchorDate;
+    const start = rangeAnchorDate <= endTarget ? rangeAnchorDate : endTarget;
+    const end = rangeAnchorDate <= endTarget ? endTarget : rangeAnchorDate;
+    return new Set(enumerateIsoRange(start, end));
+  }, [effectiveClickMode, rangeAnchorDate, hoveredDate]);
+
+  const sortedSelectedDates = useMemo(() => {
+    return Array.from(new Set<string>([...flightRangeDates, ...manualSelectedSet])).sort();
   }, [flightRangeDates, manualSelectedSet]);
+
+  const allSelectedDaysCount = sortedSelectedDates.length;
+
+  const selectedWindow = useMemo(() => {
+    if (sortedSelectedDates.length === 0) return null;
+    const start = sortedSelectedDates[0];
+    const end = sortedSelectedDates[sortedSelectedDates.length - 1];
+    const nights = calcUtcNights(start, end);
+    return { start, end, nights, count: sortedSelectedDates.length };
+  }, [sortedSelectedDates]);
+
+  const selectedRangeKey = selectedWindow ? `${selectedWindow.start}..${selectedWindow.end}` : '';
+
+  useEffect(() => {
+    if (sortedSelectedDates.length === 0 && calendarZoomed) {
+      setCalendarZoomed(false);
+    }
+  }, [sortedSelectedDates.length, calendarZoomed]);
+
+  useEffect(() => {
+    setMovedForwardRange(null);
+  }, [activeTrip?.id, selectedRangeKey]);
 
   const hotelsByDate = useMemo(() => {
     const map = new Map<string, Array<{ booking: HotelBooking; role: 'check-in' | 'stay' | 'check-out' }>>();
@@ -651,14 +722,24 @@ export function TripPlannerSection({
       const p = parseIsoYmd(cell.ymd);
       if (p) setViewMonth({ year: p.year, month0: p.month - 1 });
     }
-    if (clickMode === 'select' && !flightRangeDates.has(cell.ymd)) {
-      commitWorkspace((prev) => {
-        const exists = prev.selectedDates.includes(cell.ymd);
-        const nextDates = exists
-          ? prev.selectedDates.filter((d) => d !== cell.ymd)
-          : [...prev.selectedDates, cell.ymd].sort();
-        return { ...prev, selectedDates: nextDates };
-      });
+    if (effectiveClickMode === 'select') {
+      if (!rangeAnchorDate) {
+        // First click: set range start and begin live Google Flights-style span preview
+        setRangeAnchorDate(cell.ymd);
+        setHoveredDate(cell.ymd);
+        const initialDates = flightRangeDates.has(cell.ymd) ? [] : [cell.ymd];
+        commitWorkspace((prev) => ({ ...prev, selectedDates: initialDates }));
+      } else {
+        // Second click: select all days between start and end date
+        const start = rangeAnchorDate <= cell.ymd ? rangeAnchorDate : cell.ymd;
+        const end = rangeAnchorDate <= cell.ymd ? cell.ymd : rangeAnchorDate;
+        const fullRange = enumerateIsoRange(start, end).filter(
+          (d) => !flightRangeDates.has(d)
+        );
+        commitWorkspace((prev) => ({ ...prev, selectedDates: fullRange }));
+        setRangeAnchorDate(null);
+        setHoveredDate(null);
+      }
     }
   };
 
@@ -671,10 +752,84 @@ export function TripPlannerSection({
     setActiveTab('calendar');
   };
 
-  const updateFocusedDayPlan = (patch: Partial<Omit<DayPlanEntry, 'date'>>) => {
+  const enterZoomedSelectedView = () => {
+    if (sortedSelectedDates.length === 0) return;
+    playSoftClick(soundEnabled);
+    setRangeAnchorDate(null);
+    setHoveredDate(null);
+    if (!noFlightBooked) {
+      setClickMode('inspect');
+    }
+    setCalendarZoomed(true);
+    if (!sortedSelectedDates.includes(focusedDate)) {
+      setFocusedDate(sortedSelectedDates[0]);
+    }
+  };
+
+  const handleMoveForwardWithDates = () => {
+    if (!selectedWindow) return;
+    playSoftClick(soundEnabled);
+    const { start, end, count } = selectedWindow;
+    const rangeKey = `${start}..${end}`;
+
+    if (activeTrip) {
+      const startParts = parseIsoYmd(start);
+      const derivedMonth = startParts ? (MONTHS[startParts.month - 1]?.name ?? '') : '';
+      const derivedDuration = deriveDurationFromDayCount(count);
+      const confirmationLine =
+        start === end
+          ? `Confirmed vacation date: ${formatUtcShortDate(start)}`
+          : `Confirmed vacation dates: ${formatUtcShortDate(start)} – ${formatUtcShortDate(end)} (${count} days selected)`;
+
+      const existingQuestions = workspace.conciergeQuestions.trim();
+      const nextQuestions = existingQuestions.includes(confirmationLine)
+        ? workspace.conciergeQuestions
+        : existingQuestions
+          ? `${existingQuestions}\n${confirmationLine}`
+          : confirmationLine;
+
+      const updatedWorkspace: TripWorkspace = {
+        ...workspace,
+        selectedDates: sortedSelectedDates,
+        conciergeQuestions: nextQuestions,
+      };
+
+      const updatedTrip: SubmittedRequest = {
+        ...activeTrip,
+        updatedAt: new Date().toISOString(),
+        customerStatus: 'Dates Confirmed',
+        form: {
+          ...activeTrip.form,
+          landDate: start,
+          returnDate: end,
+          travelMonth: activeTrip.form.travelMonth || derivedMonth,
+          duration: activeTrip.form.duration || derivedDuration,
+        },
+        workspace: updatedWorkspace,
+      };
+
+      onUpdateRequest(updatedTrip);
+      setMovedForwardRange(rangeKey);
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+      pendingSyncRef.current = null;
+      void runSync(updatedTrip, updatedWorkspace);
+    } else if (onProceedWithDates) {
+      onProceedWithDates(start, end);
+    } else {
+      setMovedForwardRange(rangeKey);
+    }
+  };
+
+  const updateDayPlanForDate = (
+    targetDate: string,
+    patch: Partial<Omit<DayPlanEntry, 'date'>>
+  ) => {
     commitWorkspace((prev) => {
-      const current = prev.dayPlans[focusedDate] ?? {
-        date: focusedDate,
+      const current = prev.dayPlans[targetDate] ?? {
+        date: targetDate,
         title: '',
         morning: '',
         afternoon: '',
@@ -682,7 +837,7 @@ export function TripPlannerSection({
         notes: '',
         conciergeComment: '',
       };
-      const updated: DayPlanEntry = { ...current, ...patch, date: focusedDate };
+      const updated: DayPlanEntry = { ...current, ...patch, date: targetDate };
       const isEmpty =
         !updated.title.trim() &&
         !updated.morning.trim() &&
@@ -692,12 +847,16 @@ export function TripPlannerSection({
         !(updated.conciergeComment || '').trim();
       const nextPlans = { ...prev.dayPlans };
       if (isEmpty) {
-        delete nextPlans[focusedDate];
+        delete nextPlans[targetDate];
       } else {
-        nextPlans[focusedDate] = updated;
+        nextPlans[targetDate] = updated;
       }
       return { ...prev, dayPlans: nextPlans };
     });
+  };
+
+  const updateFocusedDayPlan = (patch: Partial<Omit<DayPlanEntry, 'date'>>) => {
+    updateDayPlanForDate(focusedDate, patch);
   };
 
   const openNewHotelForm = () => {
@@ -857,7 +1016,7 @@ export function TripPlannerSection({
   ).length;
 
   const tripWindowLabel = useMemo(() => {
-    if (activeTrip?.form.flightBooked === 'Yes' && activeTrip.form.landDate) {
+    if (activeTrip?.form.landDate && (activeTrip.form.flightBooked === 'Yes' || activeTrip.form.returnDate)) {
       const start = formatUtcShortDate(activeTrip.form.landDate);
       const end = activeTrip.form.returnDate
         ? formatUtcShortDate(activeTrip.form.returnDate)
@@ -1005,6 +1164,19 @@ export function TripPlannerSection({
             )}
             {copiedWorkbook ? 'Workbook Copied' : 'Copy Workbook'}
           </button>
+          {onClose && (
+            <button
+              type="button"
+              onClick={() => {
+                playSoftClick(soundEnabled);
+                onClose();
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-stone-600 hover:text-[#18181B] bg-white hover:bg-[#F7F5F0] border border-[#E4DFD5] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+              Close Hub
+            </button>
+          )}
         </div>
       </div>
 
@@ -1122,205 +1294,746 @@ export function TripPlannerSection({
       {/* TAB 1: CALENDAR & SELECTED DAYS */}
       {activeTab === 'calendar' && (
         <div className="p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Interactive Monthly Calendar */}
+          {/* Interactive Monthly Calendar OR Zoomed Selected Days View */}
           <div className="lg:col-span-7">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  aria-label="Previous month"
-                  onClick={() => {
-                    playSoftClick(soundEnabled);
-                    setViewMonth((prev) =>
-                      prev.month0 === 0
-                        ? { year: prev.year - 1, month0: 11 }
-                        : { year: prev.year, month0: prev.month0 - 1 }
-                    );
-                  }}
-                  className="p-2 text-stone-600 hover:text-[#18181B] bg-[#F7F5F0] hover:bg-[#EDE9E0] border border-[#E4DFD5] rounded-lg transition-colors"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <h3 className="font-display text-lg sm:text-xl font-medium text-[#18181B] min-w-[160px] text-center">
-                  {monthHeading}
-                </h3>
-                <button
-                  type="button"
-                  aria-label="Next month"
-                  onClick={() => {
-                    playSoftClick(soundEnabled);
-                    setViewMonth((prev) =>
-                      prev.month0 === 11
-                        ? { year: prev.year + 1, month0: 0 }
-                        : { year: prev.year, month0: prev.month0 + 1 }
-                    );
-                  }}
-                  className="p-2 text-stone-600 hover:text-[#18181B] bg-[#F7F5F0] hover:bg-[#EDE9E0] border border-[#E4DFD5] rounded-lg transition-colors"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => jumpToDateOnCalendar(anchorYmd)}
-                  className="ml-1 px-3 py-1.5 text-xs font-medium text-[#1E3A8A] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded-lg transition-colors whitespace-nowrap shrink-0"
-                >
-                  Jump to Trip Dates
-                </button>
-              </div>
-
-              {/* Click Mode Toggle */}
-              <div className="inline-flex items-center gap-1 p-1 bg-[#F7F5F0] border border-[#E4DFD5] rounded-lg">
-                <button
-                  type="button"
-                  onClick={() => {
-                    playSoftClick(soundEnabled);
-                    setClickMode('inspect');
-                  }}
-                  className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap ${
-                    clickMode === 'inspect'
-                      ? 'bg-white text-[#18181B] shadow-sm'
-                      : 'text-stone-600 hover:text-[#18181B]'
-                  }`}
-                >
-                  Inspect Day
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    playSoftClick(soundEnabled);
-                    setClickMode('select');
-                  }}
-                  className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap ${
-                    clickMode === 'select'
-                      ? 'bg-[#1E3A8A] text-white'
-                      : 'text-stone-600 hover:text-[#18181B]'
-                  }`}
-                >
-                  Toggle Selected Days
-                </button>
-              </div>
-            </div>
-
-            {/* Weekday Header */}
-            <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-medium text-stone-500 pb-2">
-              {WEEKDAYS.map((wd) => (
-                <div key={wd} className="py-1">
-                  {wd}
-                </div>
-              ))}
-            </div>
-
-            {/* Day Grid */}
-            <div className="grid grid-cols-7 gap-1.5">
-              {monthCells.map((cell) => {
-                const isFocused = focusedDate === cell.ymd;
-                const inFlight = flightRangeDates.has(cell.ymd);
-                const inManual = manualSelectedSet.has(cell.ymd);
-                const isSelected = inFlight || inManual;
-                const dayHotels = hotelsByDate.get(cell.ymd) ?? [];
-                const hasPlan = Boolean(workspace.dayPlans[cell.ymd]);
-                const hasConciergeComment = Boolean(
-                  workspace.dayPlans[cell.ymd]?.conciergeComment?.trim()
-                );
-                const hasItems = (workbookItemsByDate.get(cell.ymd)?.length ?? 0) > 0;
-                const isToday = cell.ymd === todayIsoYmd();
-
-                return (
-                  <button
-                    key={cell.ymd}
-                    type="button"
-                    onClick={() => handleCalendarDayClick(cell)}
-                    className={`min-h-[64px] sm:min-h-[72px] p-1.5 rounded-xl border text-left flex flex-col justify-between transition-colors ${
-                      isFocused
-                        ? 'bg-[#1E3A8A] border-[#1E3A8A] text-white'
-                        : isSelected
-                          ? 'bg-[#EFF6FF] border-[#93C5FD] text-[#1E3A8A] hover:border-[#1E3A8A]'
-                          : hasConciergeComment
-                            ? 'bg-[#F8FAFC] border-[#BFDBFE] text-[#18181B] hover:border-[#1E3A8A]'
-                            : cell.inCurrentMonth
-                              ? 'bg-white border-[#E4DFD5] text-[#18181B] hover:border-stone-400'
-                              : 'bg-[#F7F5F0]/50 border-[#EFECE4] text-stone-400 hover:border-stone-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1 w-full">
-                      <span
-                        className={`font-mono-tabular text-xs font-semibold ${
-                          isToday && !isFocused ? 'underline underline-offset-2' : ''
-                        }`}
-                      >
-                        {cell.dayNum}
-                      </span>
-                      {isSelected && (
-                        <span
-                          className={`text-[9px] font-mono-tabular font-semibold ${
-                            isFocused ? 'text-blue-100' : 'text-[#1E3A8A]'
-                          }`}
-                        >
-                          {inFlight ? 'TRIP' : 'SEL'}
+            {calendarZoomed && sortedSelectedDates.length > 0 ? (
+              <div className="space-y-4">
+                {/* Zoomed Selected Days Header */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#EFECE4]">
+                  <div>
+                    <div className="text-[11px] font-medium text-[#1E3A8A]">
+                      Focused Vacation Days
+                    </div>
+                    <h3 className="font-display text-xl font-medium text-[#18181B] mt-0.5">
+                      {selectedWindow && (
+                        <span className="font-mono-tabular">
+                          {selectedWindow.start === selectedWindow.end
+                            ? formatUtcShortDate(selectedWindow.start)
+                            : `${formatUtcShortDate(selectedWindow.start)} – ${formatUtcShortDate(selectedWindow.end)}`}
                         </span>
                       )}
+                    </h3>
+                    <div className="font-mono-tabular text-xs text-stone-600 mt-0.5">
+                      {sortedSelectedDates.length}{' '}
+                      {sortedSelectedDates.length === 1 ? 'day' : 'days'} selected
+                      {selectedWindow?.nights !== null && selectedWindow && selectedWindow.nights > 0
+                        ? ` · ${selectedWindow.nights} ${selectedWindow.nights === 1 ? 'night' : 'nights'}`
+                        : ''}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSoftClick(soundEnabled);
+                        setCalendarZoomed(false);
+                        setClickMode('select');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1E3A8A] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Adjust Days
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSoftClick(soundEnabled);
+                        setCalendarZoomed(false);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#18181B] bg-[#F7F5F0] hover:bg-[#EDE9E0] border border-[#D6CFC2] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Minimize2 className="w-3.5 h-3.5" />
+                      Full Month
+                    </button>
+                  </div>
+                </div>
+
+                {/* Focused Day Cards with Visible & Inline-Editable Itinerary & Notes (No "SEL" identifier) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {sortedSelectedDates.map((ymd, idx) => {
+                    const isFocused = focusedDate === ymd;
+                    const inFlight = flightRangeDates.has(ymd);
+                    const dp = workspace.dayPlans[ymd];
+                    const dayHotels = hotelsByDate.get(ymd) ?? [];
+                    const dayItems = workbookItemsByDate.get(ymd) ?? [];
+                    const hasAnyDetails = Boolean(
+                      dp?.title.trim() ||
+                        dp?.morning.trim() ||
+                        dp?.afternoon.trim() ||
+                        dp?.evening.trim() ||
+                        dp?.notes.trim() ||
+                        dp?.conciergeComment?.trim() ||
+                        dayHotels.length > 0 ||
+                        dayItems.length > 0
+                    );
+
+                    if (isFocused) {
+                      return (
+                        <div
+                          key={ymd}
+                          className="p-4 rounded-xl border border-[#1E3A8A] ring-1 ring-[#1E3A8A] bg-[#EFF6FF]/60 text-left flex flex-col gap-2.5 sm:col-span-2"
+                        >
+                          <div className="flex items-start justify-between gap-2 pb-2 border-b border-[#BFDBFE]">
+                            <div className="min-w-0">
+                              <div className="font-mono-tabular text-[11px] font-semibold text-[#1E3A8A]">
+                                Day {idx + 1} · {formatUtcZoomDate(ymd)}
+                              </div>
+                              <div className="text-xs text-stone-600 mt-0.5">
+                                Editing focused vacation day (auto-synced)
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className="text-[11px] font-medium text-[#1E3A8A]">
+                                Editing
+                              </span>
+                              {!inFlight && (
+                                <button
+                                  type="button"
+                                  aria-label={`Remove ${formatUtcShortDate(ymd)}`}
+                                  onClick={() => toggleManualSelectedDay(ymd)}
+                                  className="p-1 text-stone-400 hover:text-[#B91C1C] rounded transition-colors"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {dayHotels.length > 0 && (
+                            <div className="text-xs font-medium text-[#0F766E]">
+                              {dayHotels[0].role === 'check-in'
+                                ? 'Check-in'
+                                : dayHotels[0].role === 'check-out'
+                                  ? 'Check-out'
+                                  : 'Stay'}{' '}
+                              · {dayHotels[0].booking.hotelName}
+                            </div>
+                          )}
+
+                          {dp?.conciergeComment?.trim() && (
+                            <p className="text-xs text-[#1E3A8A] bg-white/80 border border-[#BFDBFE] rounded-lg px-2.5 py-1.5 whitespace-pre-line">
+                              <span className="font-semibold">Concierge: </span>
+                              {dp.conciergeComment.trim()}
+                            </p>
+                          )}
+
+                          <div
+                            className="space-y-2"
+                            onClick={(e) => e.stopPropagation()}
+                            onKeyDown={(e) => e.stopPropagation()}
+                          >
+                            <div>
+                              <label
+                                htmlFor={`zoom-day-title-${ymd}`}
+                                className="block text-[11px] font-medium text-stone-700 mb-1"
+                              >
+                                Day Theme or Neighborhood
+                              </label>
+                              <input
+                                id={`zoom-day-title-${ymd}`}
+                                type="text"
+                                value={dp?.title ?? ''}
+                                onChange={(e) =>
+                                  updateDayPlanForDate(ymd, { title: e.target.value })
+                                }
+                                placeholder="e.g., Arrival & Gion Evening Walk"
+                                className="w-full px-2.5 py-1.5 text-xs sm:text-sm text-[#18181B] bg-white border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                              />
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                              <div>
+                                <label
+                                  htmlFor={`zoom-day-am-${ymd}`}
+                                  className="block text-[11px] font-medium text-stone-600 mb-1"
+                                >
+                                  Morning
+                                </label>
+                                <input
+                                  id={`zoom-day-am-${ymd}`}
+                                  type="text"
+                                  value={dp?.morning ?? ''}
+                                  onChange={(e) =>
+                                    updateDayPlanForDate(ymd, { morning: e.target.value })
+                                  }
+                                  placeholder="Morning plans..."
+                                  className="w-full px-2.5 py-1.5 text-xs text-[#18181B] bg-white border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                                />
+                              </div>
+                              <div>
+                                <label
+                                  htmlFor={`zoom-day-pm-${ymd}`}
+                                  className="block text-[11px] font-medium text-stone-600 mb-1"
+                                >
+                                  Afternoon
+                                </label>
+                                <input
+                                  id={`zoom-day-pm-${ymd}`}
+                                  type="text"
+                                  value={dp?.afternoon ?? ''}
+                                  onChange={(e) =>
+                                    updateDayPlanForDate(ymd, { afternoon: e.target.value })
+                                  }
+                                  placeholder="Afternoon plans..."
+                                  className="w-full px-2.5 py-1.5 text-xs text-[#18181B] bg-white border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                                />
+                              </div>
+                              <div>
+                                <label
+                                  htmlFor={`zoom-day-eve-${ymd}`}
+                                  className="block text-[11px] font-medium text-stone-600 mb-1"
+                                >
+                                  Evening &amp; Dining
+                                </label>
+                                <input
+                                  id={`zoom-day-eve-${ymd}`}
+                                  type="text"
+                                  value={dp?.evening ?? ''}
+                                  onChange={(e) =>
+                                    updateDayPlanForDate(ymd, { evening: e.target.value })
+                                  }
+                                  placeholder="Evening plans..."
+                                  className="w-full px-2.5 py-1.5 text-xs text-[#18181B] bg-white border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <label
+                                htmlFor={`zoom-day-notes-${ymd}`}
+                                className="block text-[11px] font-medium text-stone-600 mb-1"
+                              >
+                                Day Notes &amp; Reminders
+                              </label>
+                              <textarea
+                                id={`zoom-day-notes-${ymd}`}
+                                rows={2}
+                                value={dp?.notes ?? ''}
+                                onChange={(e) =>
+                                  updateDayPlanForDate(ymd, { notes: e.target.value })
+                                }
+                                placeholder="Ticket times, luggage storage, dress codes..."
+                                className="w-full px-2.5 py-1.5 text-xs text-[#18181B] bg-white border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                              />
+                            </div>
+                          </div>
+
+                          {dayItems.length > 0 && (
+                            <div className="pt-1 border-t border-[#BFDBFE]/60 space-y-0.5 text-xs text-stone-700">
+                              {dayItems.map((item) => (
+                                <p key={item.id} className="truncate">
+                                  <span className="font-medium text-[#18181B]">
+                                    {item.category}:{' '}
+                                  </span>
+                                  {item.title}
+                                </p>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={ymd}
+                        className="p-4 rounded-xl border bg-white border-[#E4DFD5] hover:border-[#93C5FD] text-left transition-colors flex flex-col justify-between gap-2.5"
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                playSoftClick(soundEnabled);
+                                setFocusedDate(ymd);
+                              }}
+                              className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] rounded"
+                            >
+                              <div className="font-mono-tabular text-[11px] font-medium text-[#1E3A8A]">
+                                Day {idx + 1} · {formatUtcZoomDate(ymd)}
+                              </div>
+                              <div className="text-sm font-semibold text-[#18181B] mt-0.5 truncate">
+                                {dp?.title.trim() ? dp.title.trim() : 'Open Day Plan'}
+                              </div>
+                            </button>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  playSoftClick(soundEnabled);
+                                  setFocusedDate(ymd);
+                                }}
+                                className="px-2 py-1 text-[11px] font-medium text-[#1E3A8A] hover:bg-[#EFF6FF] rounded transition-colors"
+                              >
+                                Edit
+                              </button>
+                              {!inFlight && (
+                                <button
+                                  type="button"
+                                  aria-label={`Remove ${formatUtcShortDate(ymd)}`}
+                                  onClick={() => toggleManualSelectedDay(ymd)}
+                                  className="p-1 text-stone-400 hover:text-[#B91C1C] rounded transition-colors"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playSoftClick(soundEnabled);
+                              setFocusedDate(ymd);
+                            }}
+                            className="w-full text-left space-y-2 focus-visible:outline-none"
+                          >
+                            {dayHotels.length > 0 && (
+                              <div className="text-xs font-medium text-[#0F766E] truncate">
+                                {dayHotels[0].role === 'check-in'
+                                  ? 'Check-in'
+                                  : dayHotels[0].role === 'check-out'
+                                    ? 'Check-out'
+                                    : 'Stay'}{' '}
+                                · {dayHotels[0].booking.hotelName}
+                              </div>
+                            )}
+
+                            {hasAnyDetails ? (
+                              <div className="space-y-1 text-xs text-stone-700 pt-1 border-t border-[#EFECE4]">
+                                {dp?.morning.trim() && (
+                                  <p className="line-clamp-1">
+                                    <span className="font-medium text-[#18181B]">AM: </span>
+                                    {dp.morning.trim()}
+                                  </p>
+                                )}
+                                {dp?.afternoon.trim() && (
+                                  <p className="line-clamp-1">
+                                    <span className="font-medium text-[#18181B]">PM: </span>
+                                    {dp.afternoon.trim()}
+                                  </p>
+                                )}
+                                {dp?.evening.trim() && (
+                                  <p className="line-clamp-1">
+                                    <span className="font-medium text-[#18181B]">Eve: </span>
+                                    {dp.evening.trim()}
+                                  </p>
+                                )}
+                                {dp?.notes.trim() && (
+                                  <p className="line-clamp-2 text-stone-600">
+                                    <span className="font-medium text-[#18181B]">Notes: </span>
+                                    {dp.notes.trim()}
+                                  </p>
+                                )}
+                                {dp?.conciergeComment?.trim() && (
+                                  <p className="line-clamp-2 text-[#1E3A8A]">
+                                    <span className="font-semibold">Concierge: </span>
+                                    {dp.conciergeComment.trim()}
+                                  </p>
+                                )}
+                                {dayItems.slice(0, 2).map((item) => (
+                                  <p key={item.id} className="line-clamp-1 text-stone-600">
+                                    <span className="font-medium text-[#18181B]">
+                                      {item.category}:{' '}
+                                    </span>
+                                    {item.title}
+                                  </p>
+                                ))}
+                                {dayItems.length > 2 && (
+                                  <p className="text-[11px] text-stone-500">
+                                    +{dayItems.length - 2} more scheduled{' '}
+                                    {dayItems.length - 2 === 1 ? 'item' : 'items'}
+                                  </p>
+                                )}
+                              </div>
+                            ) : (
+                              <p className="text-xs text-stone-400 pt-1 border-t border-[#EFECE4]">
+                                Click to add itinerary or notes for this day.
+                              </p>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Visible Trip Notes Preview when zoomed */}
+                {(workspace.generalNotes.trim() || workspace.conciergeQuestions.trim()) && (
+                  <div className="p-4 rounded-xl border border-[#E4DFD5] bg-[#F7F5F0]/50 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#18181B]">
+                        Trip Notes &amp; Concierge Questions
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSoftClick(soundEnabled);
+                          setActiveTab('workbook');
+                        }}
+                        className="text-[#1E3A8A] font-medium hover:underline underline-offset-4 whitespace-nowrap"
+                      >
+                        Edit in Workbook
+                      </button>
+                    </div>
+                    {workspace.generalNotes.trim() && (
+                      <p className="text-stone-700 line-clamp-2 whitespace-pre-line">
+                        <span className="font-medium text-[#18181B]">General Notes: </span>
+                        {workspace.generalNotes.trim()}
+                      </p>
+                    )}
+                    {workspace.conciergeQuestions.trim() && (
+                      <p className="text-stone-700 line-clamp-2 whitespace-pre-line">
+                        <span className="font-medium text-[#18181B]">Concierge Notes: </span>
+                        {workspace.conciergeQuestions.trim()}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Move Forward With Selected Vacation Days */}
+                {selectedWindow && (
+                  <div className="p-4 sm:p-5 rounded-xl border border-[#D6CFC2] bg-[#F7F5F0] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      {movedForwardRange === selectedRangeKey ? (
+                        <>
+                          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E]">
+                            <Check className="w-4 h-4 shrink-0" />
+                            <span>Vacation dates confirmed &amp; synced with Concierge</span>
+                          </div>
+                          <p className="text-xs text-stone-600 mt-1 font-mono-tabular">
+                            Moving forward with{' '}
+                            {selectedWindow.start === selectedWindow.end
+                              ? formatUtcShortDate(selectedWindow.start)
+                              : `${formatUtcShortDate(selectedWindow.start)} – ${formatUtcShortDate(selectedWindow.end)}`}
+                            .
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <div className="text-sm font-semibold text-[#18181B]">
+                            Move forward with these vacation days?
+                          </div>
+                          <p className="text-xs text-stone-600 mt-0.5 font-mono-tabular">
+                            {selectedWindow.start === selectedWindow.end
+                              ? formatUtcShortDate(selectedWindow.start)
+                              : `${formatUtcShortDate(selectedWindow.start)} – ${formatUtcShortDate(selectedWindow.end)}`}
+                            {` · ${selectedWindow.count} ${selectedWindow.count === 1 ? 'day' : 'days'}`}
+                          </p>
+                        </>
+                      )}
                     </div>
 
-                    <div className="space-y-0.5 w-full overflow-hidden">
-                      {hasConciergeComment && (
-                        <div
-                          className={`text-[9px] font-mono-tabular font-semibold truncate ${
-                            isFocused ? 'text-blue-100' : 'text-[#1E3A8A]'
-                          }`}
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {movedForwardRange === selectedRangeKey && onProceedWithDates ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onProceedWithDates(
+                              selectedWindow.start,
+                              selectedWindow.end,
+                              activeTrip ?? undefined
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-lg transition-colors whitespace-nowrap shrink-0"
                         >
-                          Concierge
-                        </div>
-                      )}
-                      {dayHotels.length > 0 && (
-                        <div
-                          className={`text-[9px] font-mono-tabular truncate ${
-                            isFocused ? 'text-blue-100' : 'text-[#0F766E]'
-                          }`}
+                          Update Travel Form Dates
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleMoveForwardWithDates}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-lg transition-colors whitespace-nowrap shrink-0"
                         >
-                          {dayHotels[0].role === 'check-in'
-                            ? 'Check-in'
-                            : dayHotels[0].role === 'check-out'
-                              ? 'Check-out'
-                              : 'Hotel'}
-                        </div>
-                      )}
-                      {(hasPlan || hasItems) && (
-                        <div
-                          className={`text-[9px] font-mono-tabular truncate ${
-                            isFocused ? 'text-white/90' : 'text-stone-600'
-                          }`}
-                        >
-                          {hasPlan && hasItems ? 'Plan + Items' : hasPlan ? 'Day plan' : 'Item'}
-                        </div>
+                          Move Forward With These Days
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
                       )}
                     </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Calendar Legend & Quick Actions */}
-            <div className="mt-4 pt-3 border-t border-[#EFECE4] flex flex-wrap items-center justify-between gap-3 text-xs text-stone-500">
-              <div className="flex flex-wrap items-center gap-4">
-                <span>TRIP = Flight Window</span>
-                <span aria-hidden="true">·</span>
-                <span>SEL = Manually Selected Day</span>
-                <span aria-hidden="true">·</span>
-                <span>Hotel / Plan = Saved Info</span>
+                  </div>
+                )}
               </div>
-              {workspace.selectedDates.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    playSoftClick(soundEnabled);
-                    commitWorkspace((prev) => ({ ...prev, selectedDates: [] }));
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      aria-label="Previous month"
+                      onClick={() => {
+                        playSoftClick(soundEnabled);
+                        setViewMonth((prev) =>
+                          prev.month0 === 0
+                            ? { year: prev.year - 1, month0: 11 }
+                            : { year: prev.year, month0: prev.month0 - 1 }
+                        );
+                      }}
+                      className="p-2 text-stone-600 hover:text-[#18181B] bg-[#F7F5F0] hover:bg-[#EDE9E0] border border-[#E4DFD5] rounded-lg transition-colors"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <h3 className="font-display text-lg sm:text-xl font-medium text-[#18181B] min-w-[160px] text-center">
+                      {monthHeading}
+                    </h3>
+                    <button
+                      type="button"
+                      aria-label="Next month"
+                      onClick={() => {
+                        playSoftClick(soundEnabled);
+                        setViewMonth((prev) =>
+                          prev.month0 === 11
+                            ? { year: prev.year + 1, month0: 0 }
+                            : { year: prev.year, month0: prev.month0 + 1 }
+                        );
+                      }}
+                      className="p-2 text-stone-600 hover:text-[#18181B] bg-[#F7F5F0] hover:bg-[#EDE9E0] border border-[#E4DFD5] rounded-lg transition-colors"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => jumpToDateOnCalendar(anchorYmd)}
+                      className="ml-1 px-3 py-1.5 text-xs font-medium text-[#1E3A8A] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                    >
+                      Jump to Trip Dates
+                    </button>
+                  </div>
+
+                  {/* Click Mode Toggle (shown only when flight is booked) */}
+                  {!noFlightBooked && (
+                    <div className="inline-flex items-center gap-1 p-1 bg-[#F7F5F0] border border-[#E4DFD5] rounded-lg">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSoftClick(soundEnabled);
+                          setRangeAnchorDate(null);
+                          setHoveredDate(null);
+                          setClickMode('inspect');
+                        }}
+                        className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap ${
+                          clickMode === 'inspect'
+                            ? 'bg-white text-[#18181B] shadow-sm'
+                            : 'text-stone-600 hover:text-[#18181B]'
+                        }`}
+                      >
+                        Inspect Day
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSoftClick(soundEnabled);
+                          setClickMode('select');
+                        }}
+                        className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap ${
+                          clickMode === 'select'
+                            ? 'bg-[#1E3A8A] text-white'
+                            : 'text-stone-600 hover:text-[#18181B]'
+                        }`}
+                      >
+                        Select Days
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {effectiveClickMode === 'select' && (
+                  <div className="mb-3 px-3.5 py-2 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-xs text-[#1E3A8A] flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      {rangeAnchorDate ? (
+                        <>
+                          Start date{' '}
+                          <span className="font-mono-tabular font-semibold">
+                            {formatUtcShortDate(rangeAnchorDate)}
+                          </span>{' '}
+                          chosen — hover and click your end date to highlight all days in between.
+                        </>
+                      ) : (
+                        'Click your first date, then click an end date to highlight all days in between. Click the checkmark below when ready.'
+                      )}
+                    </span>
+                    {rangeAnchorDate && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSoftClick(soundEnabled);
+                          setRangeAnchorDate(null);
+                          setHoveredDate(null);
+                        }}
+                        className="text-[11px] font-medium underline underline-offset-4 hover:text-[#172554] whitespace-nowrap shrink-0"
+                      >
+                        Reset start
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Weekday Header */}
+                <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-medium text-stone-500 pb-2">
+                  {WEEKDAYS.map((wd) => (
+                    <div key={wd} className="py-1">
+                      {wd}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Day Grid */}
+                <div
+                  className="grid grid-cols-7 gap-1.5"
+                  onMouseLeave={() => {
+                    if (rangeAnchorDate) setHoveredDate(null);
                   }}
-                  className="text-xs font-medium text-stone-600 hover:text-[#B91C1C] underline underline-offset-4 whitespace-nowrap"
                 >
-                  Clear Manual Days ({workspace.selectedDates.length})
-                </button>
-              )}
-            </div>
+                  {monthCells.map((cell) => {
+                    const isFocused = focusedDate === cell.ymd;
+                    const inFlight = flightRangeDates.has(cell.ymd);
+                    const inManual = manualSelectedSet.has(cell.ymd);
+                    const inPreview = previewRangeSet.has(cell.ymd);
+                    const isSelected = inFlight || inManual;
+                    const isRangeEndpoint = rangeAnchorDate
+                      ? cell.ymd === rangeAnchorDate ||
+                        (hoveredDate !== null && cell.ymd === hoveredDate)
+                      : sortedSelectedDates.length > 0 &&
+                        (cell.ymd === sortedSelectedDates[0] ||
+                          cell.ymd === sortedSelectedDates[sortedSelectedDates.length - 1]);
+                    const isEndpointHighlight =
+                      effectiveClickMode === 'select' ? isRangeEndpoint : isFocused;
+                    const isSpanHighlight = inPreview || isSelected;
+                    const dayHotels = hotelsByDate.get(cell.ymd) ?? [];
+                    const hasPlan = Boolean(workspace.dayPlans[cell.ymd]);
+                    const hasConciergeComment = Boolean(
+                      workspace.dayPlans[cell.ymd]?.conciergeComment?.trim()
+                    );
+                    const hasItems = (workbookItemsByDate.get(cell.ymd)?.length ?? 0) > 0;
+                    const isToday = cell.ymd === todayIsoYmd();
+
+                    return (
+                      <button
+                        key={cell.ymd}
+                        type="button"
+                        onClick={() => handleCalendarDayClick(cell)}
+                        onMouseEnter={() => {
+                          if (effectiveClickMode === 'select' && rangeAnchorDate) {
+                            setHoveredDate(cell.ymd);
+                          }
+                        }}
+                        className={`min-h-[64px] sm:min-h-[72px] p-1.5 rounded-xl border text-left flex flex-col justify-between transition-colors ${
+                          isEndpointHighlight
+                            ? 'bg-[#1E3A8A] border-[#1E3A8A] text-white'
+                            : inPreview
+                              ? 'bg-[#DBEAFE] border-[#60A5FA] text-[#1E3A8A]'
+                              : isSelected
+                                ? 'bg-[#EFF6FF] border-[#93C5FD] text-[#1E3A8A] hover:border-[#1E3A8A]'
+                                : hasConciergeComment
+                                  ? 'bg-[#F8FAFC] border-[#BFDBFE] text-[#18181B] hover:border-[#1E3A8A]'
+                                  : cell.inCurrentMonth
+                                    ? 'bg-white border-[#E4DFD5] text-[#18181B] hover:border-stone-400'
+                                    : 'bg-[#F7F5F0]/50 border-[#EFECE4] text-stone-400 hover:border-stone-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 w-full">
+                          <span
+                            className={`font-mono-tabular text-xs font-semibold ${
+                              isToday && !isEndpointHighlight ? 'underline underline-offset-2' : ''
+                            }`}
+                          >
+                            {cell.dayNum}
+                          </span>
+                          {(isSelected || inPreview) && (
+                            <span
+                              className={`text-[9px] font-mono-tabular font-semibold ${
+                                isEndpointHighlight ? 'text-blue-100' : 'text-[#1E3A8A]'
+                              }`}
+                            >
+                              {inFlight ? 'TRIP' : isSpanHighlight ? 'SEL' : ''}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="space-y-0.5 w-full overflow-hidden">
+                          {hasConciergeComment && (
+                            <div
+                              className={`text-[9px] font-mono-tabular font-semibold truncate ${
+                                isEndpointHighlight ? 'text-blue-100' : 'text-[#1E3A8A]'
+                              }`}
+                            >
+                              Concierge
+                            </div>
+                          )}
+                          {dayHotels.length > 0 && (
+                            <div
+                              className={`text-[9px] font-mono-tabular truncate ${
+                                isEndpointHighlight ? 'text-blue-100' : 'text-[#0F766E]'
+                              }`}
+                            >
+                              {dayHotels[0].role === 'check-in'
+                                ? 'Check-in'
+                                : dayHotels[0].role === 'check-out'
+                                  ? 'Check-out'
+                                  : 'Hotel'}
+                            </div>
+                          )}
+                          {(hasPlan || hasItems) && (
+                            <div
+                              className={`text-[9px] font-mono-tabular truncate ${
+                                isEndpointHighlight ? 'text-white/90' : 'text-stone-600'
+                              }`}
+                            >
+                              {hasPlan && hasItems ? 'Plan + Items' : hasPlan ? 'Day plan' : 'Item'}
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Calendar Legend & Bottom-Right Checkmark Action */}
+                <div className="mt-4 pt-3 border-t border-[#EFECE4] flex flex-wrap items-center justify-between gap-3 text-xs text-stone-500">
+                  <div className="flex flex-wrap items-center gap-3">
+                    {!noFlightBooked && (
+                      <>
+                        <span>TRIP = Flight Window</span>
+                        <span aria-hidden="true">·</span>
+                      </>
+                    )}
+                    <span>SEL = Selected Day</span>
+                    <span aria-hidden="true">·</span>
+                    <span>Hotel / Plan = Saved Info</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {workspace.selectedDates.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSoftClick(soundEnabled);
+                          setRangeAnchorDate(null);
+                          setHoveredDate(null);
+                          commitWorkspace((prev) => ({ ...prev, selectedDates: [] }));
+                        }}
+                        className="text-xs font-medium text-stone-600 hover:text-[#B91C1C] underline underline-offset-4 whitespace-nowrap"
+                      >
+                        Clear ({workspace.selectedDates.length})
+                      </button>
+                    )}
+                    {sortedSelectedDates.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={enterZoomedSelectedView}
+                        aria-label={`Move forward with ${sortedSelectedDates.length} selected ${sortedSelectedDates.length === 1 ? 'day' : 'days'}`}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        Move Forward ({sortedSelectedDates.length})
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
 
           {/* Focused Day Inspector & Day Plan Workbook */}

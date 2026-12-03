@@ -325,15 +325,16 @@ export default function App() {
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
                 <div className="lg:col-span-6 flex flex-col justify-center">
                   <div className="text-xs font-medium text-stone-500">
-                    HKK Concierge Travel · Preliminary Trip Intake · 4 Quick Steps
+                    HKK Concierge Travel · Preliminary Intake Form 
                   </div>
                   <h1 className="font-display text-4xl sm:text-5xl font-medium tracking-tight text-[#18181B] mt-3 leading-[1.1] text-balance">
-                    Build your trip brief like a custom boarding pass.
+                    Build your trip with us! 
+                    We're excited about our next journey together!
                   </h1>
                   <p className="text-base text-stone-600 leading-relaxed mt-4 max-w-xl">
-                    Thank you for choosing HKK Concierge Travel. Answer four interactive prompts to
-                    map your destination, dates, and nightly stay tier—watch your pass stamp live as
-                    you go.
+                    Map your destination, dates, and nightly stay tier. 
+                    We provide full concierge service,
+                    let us know where you're heading and we'll take care of the rest!
                   </p>
 
                   <div className="mt-7 flex flex-wrap items-center gap-3">

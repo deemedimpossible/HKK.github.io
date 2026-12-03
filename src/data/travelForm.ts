@@ -20,6 +20,7 @@ export interface TravelFormState {
   excitedFor: [string, string, string];
   // Shared across branches (maps to branch-specific Google Form entry ID on submit)
   budget: string;
+  additionalInfo?: string;
 }
 
 export const INITIAL_FORM_STATE: TravelFormState = {
@@ -37,6 +38,7 @@ export const INITIAL_FORM_STATE: TravelFormState = {
   missed: '',
   excitedFor: ['', '', ''],
   budget: '',
+  additionalInfo: '',
 };
 
 export interface MonthOption {

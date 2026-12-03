@@ -45,6 +45,7 @@ service cloud.firestore {
           'highlights',
           'missed',
           'excitedFor',
+          'additionalInfo',
           'googleFormStatus',
           'ownerStatus',
           'ownerNotes',
@@ -68,6 +69,7 @@ service cloud.firestore {
           'highlights',
           'missed',
           'excitedFor',
+          'additionalInfo',
           'googleFormStatus',
           'ownerStatus',
           'ownerNotes',
@@ -80,8 +82,10 @@ service cloud.firestore {
         && data.referenceCode.size() <= 32
         && data.referenceCode.matches('^[a-zA-Z0-9_\\-]+$')
         && data.travelerName is string
+        && data.travelerName.size() >= 1
         && data.travelerName.size() <= 100
         && data.travelerContact is string
+        && data.travelerContact.size() >= 1
         && data.travelerContact.size() <= 160
         && data.flightBooked in ['Yes', 'No']
         && data.destination is string
@@ -105,6 +109,8 @@ service cloud.firestore {
         && data.missed.size() <= 1200
         && data.excitedFor is string
         && data.excitedFor.size() <= 1200
+        && data.additionalInfo is string
+        && data.additionalInfo.size() <= 1500
         && data.googleFormStatus in ['synced', 'unverified', 'unavailable']
         && data.ownerStatus in ['New', 'Reviewing', 'Itinerary Sent', 'Booked', 'Archived']
         && data.ownerNotes is string
@@ -135,10 +141,190 @@ service cloud.firestore {
           'ownerStatus',
           'ownerNotes',
           'updatedAt',
-          'googleFormStatus'
+          'googleFormStatus',
+          'landDate',
+          'returnDate',
+          'travelMonth',
+          'duration'
         ]);
 
       allow delete: if isValidId(inquiryId) && isOwnerAdmin();
+    }
+
+    function isValidTripWorkspaceSnapshot(data) {
+      return data.keys().hasAll([
+          'referenceCode',
+          'destination',
+          'travelerName',
+          'travelerContact',
+          'selectedDates',
+          'hotelBookings',
+          'dayPlans',
+          'generalNotes',
+          'conciergeQuestions',
+          'conciergeCalendarNote',
+          'workbookItems',
+          'checklist',
+          'updatedBy',
+          'source',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'referenceCode',
+          'destination',
+          'travelerName',
+          'travelerContact',
+          'selectedDates',
+          'hotelBookings',
+          'dayPlans',
+          'generalNotes',
+          'conciergeQuestions',
+          'conciergeCalendarNote',
+          'workbookItems',
+          'checklist',
+          'updatedBy',
+          'source',
+          'createdAt'
+        ])
+        && data.referenceCode is string
+        && data.referenceCode.size() >= 4
+        && data.referenceCode.size() <= 32
+        && data.referenceCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.destination is string
+        && data.destination.size() >= 1
+        && data.destination.size() <= 200
+        && data.travelerName is string
+        && data.travelerName.size() <= 100
+        && data.travelerContact is string
+        && data.travelerContact.size() <= 160
+        && data.selectedDates is list
+        && data.selectedDates.size() <= 90
+        && (data.selectedDates.size() == 0 || data.selectedDates[0] is string)
+        && data.hotelBookings is list
+        && data.hotelBookings.size() <= 30
+        && (data.hotelBookings.size() == 0 || data.hotelBookings[0] is map)
+        && data.dayPlans is list
+        && data.dayPlans.size() <= 90
+        && (data.dayPlans.size() == 0 || data.dayPlans[0] is map)
+        && data.generalNotes is string
+        && data.generalNotes.size() <= 4000
+        && data.conciergeQuestions is string
+        && data.conciergeQuestions.size() <= 4000
+        && data.conciergeCalendarNote is string
+        && data.conciergeCalendarNote.size() <= 2000
+        && data.workbookItems is list
+        && data.workbookItems.size() <= 100
+        && (data.workbookItems.size() == 0 || data.workbookItems[0] is map)
+        && data.checklist is list
+        && data.checklist.size() <= 60
+        && (data.checklist.size() == 0 || data.checklist[0] is map)
+        && data.updatedBy in ['traveler', 'concierge']
+        && data.source is string
+        && data.source.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    match /trip_workspaces/{snapshotId} {
+      allow get: if isValidId(snapshotId) && isOwnerAdmin();
+      allow list: if isOwnerAdmin();
+
+      allow create: if isValidId(snapshotId)
+        && isValidTripWorkspaceSnapshot(incoming())
+        && incoming().createdAt == request.time
+        && (incoming().updatedBy == 'traveler' || isOwnerAdmin());
+
+      allow update: if false;
+      allow delete: if isValidId(snapshotId) && isOwnerAdmin();
+    }
+
+    function isValidConciergeCalendarUpdate(data) {
+      return data.keys().hasAll([
+          'referenceCode',
+          'landDate',
+          'returnDate',
+          'travelMonth',
+          'duration',
+          'selectedDates',
+          'hotelBookings',
+          'dayPlans',
+          'generalNotes',
+          'conciergeQuestions',
+          'conciergeCalendarNote',
+          'workbookItems',
+          'checklist',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'referenceCode',
+          'landDate',
+          'returnDate',
+          'travelMonth',
+          'duration',
+          'selectedDates',
+          'hotelBookings',
+          'dayPlans',
+          'generalNotes',
+          'conciergeQuestions',
+          'conciergeCalendarNote',
+          'workbookItems',
+          'checklist',
+          'updatedAt'
+        ])
+        && data.referenceCode is string
+        && data.referenceCode.size() >= 4
+        && data.referenceCode.size() <= 32
+        && data.referenceCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.landDate is string
+        && data.landDate.size() <= 20
+        && data.returnDate is string
+        && data.returnDate.size() <= 20
+        && data.travelMonth is string
+        && data.travelMonth.size() <= 24
+        && data.duration is string
+        && data.duration.size() <= 24
+        && data.selectedDates is list
+        && data.selectedDates.size() <= 90
+        && (data.selectedDates.size() == 0 || data.selectedDates[0] is string)
+        && data.hotelBookings is list
+        && data.hotelBookings.size() <= 30
+        && (data.hotelBookings.size() == 0 || data.hotelBookings[0] is map)
+        && data.dayPlans is list
+        && data.dayPlans.size() <= 90
+        && (data.dayPlans.size() == 0 || data.dayPlans[0] is map)
+        && data.generalNotes is string
+        && data.generalNotes.size() <= 4000
+        && data.conciergeQuestions is string
+        && data.conciergeQuestions.size() <= 4000
+        && data.conciergeCalendarNote is string
+        && data.conciergeCalendarNote.size() <= 2000
+        && data.workbookItems is list
+        && data.workbookItems.size() <= 100
+        && (data.workbookItems.size() == 0 || data.workbookItems[0] is map)
+        && data.checklist is list
+        && data.checklist.size() <= 60
+        && (data.checklist.size() == 0 || data.checklist[0] is map)
+        && data.updatedAt is timestamp;
+    }
+
+    match /concierge_calendar_updates/{referenceCode} {
+      allow get: if isValidId(referenceCode)
+        && referenceCode.size() >= 4
+        && referenceCode.size() <= 32;
+      allow list: if isOwnerAdmin();
+
+      allow create: if isValidId(referenceCode)
+        && isOwnerAdmin()
+        && isValidConciergeCalendarUpdate(incoming())
+        && incoming().referenceCode == referenceCode
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(referenceCode)
+        && isOwnerAdmin()
+        && isValidConciergeCalendarUpdate(incoming())
+        && incoming().referenceCode == existing().referenceCode
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(referenceCode) && isOwnerAdmin();
     }
   }
 }

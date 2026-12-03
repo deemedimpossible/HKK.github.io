@@ -4,11 +4,14 @@
 1. **Exclusive Owner Read/List/Manage**: Only `kevin.kwok24@gmail.com` with `request.auth.token.email_verified == true` may `get`, `list`, `update`, or `delete` documents in `/inquiries/{inquiryId}`.
 2. **Strict Dropbox Intake on Create**: Any visitor submitting the travel form may create an inquiry document in `/inquiries/{inquiryId}` only if:
    - `inquiryId` matches `^[a-zA-Z0-9_\-]+$` (`1..128` chars),
-   - all 21 required keys exist (`hasAll`) and no shadow/ghost keys exist (`hasOnly`),
-   - all strings conform to strict `.size()` bounds and enum allowlists,
+   - all 22 required keys exist (`hasAll`) and no shadow/ghost keys exist (`hasOnly`),
+   - `travelerName` (`1..100` chars) and `travelerContact` (`1..160` chars) are mandatory non-empty strings,
+   - `additionalInfo` is a string (`<= 1500` chars), and all other strings conform to strict `.size()` bounds and enum allowlists,
    - `ownerStatus == 'New'` and `ownerNotes == ''` on creation,
    - `createdAt == request.time` and `updatedAt == request.time`.
-3. **Immutable Audit Trail & Action-Restricted Updates**: Only `isOwnerAdmin()` may update `/inquiries/{inquiryId}`, `createdAt` is immutable, `updatedAt == request.time`, and only `['ownerStatus', 'ownerNotes', 'updatedAt', 'googleFormStatus']` may change.
+3. **Immutable Audit Trail & Action-Restricted Updates**: Only `isOwnerAdmin()` may update `/inquiries/{inquiryId}`, `createdAt` is immutable, `updatedAt == request.time`, and only `['ownerStatus', 'ownerNotes', 'updatedAt', 'googleFormStatus', 'landDate', 'returnDate', 'travelMonth', 'duration']` may change.
+4. **Immutable Trip Workspace Snapshots (`/trip_workspaces/{snapshotId}`)**: Visitors may append bounded, schema-validated native-Map/List workspace snapshots with `updatedBy == 'traveler'` (`isOwnerAdmin()` may set `'concierge'`), `createdAt == request.time`; updates are forbidden (`allow update: if false`); `get`, `list`, and `delete` are restricted strictly to `isOwnerAdmin()`.
+5. **Non-PII Split Collection (`/concierge_calendar_updates/{referenceCode}`)**: Contains zero PII (`referenceCode` + schedule/calendar/comment data only). Only `isOwnerAdmin()` may `create`, `update`, `delete`, or `list`; holders of an exact valid `referenceCode` (`4..32` chars) may `get` that single calendar update document.
 
 ## 2. "Dirty Dozen" Attack Payloads
 1. Unauthenticated `get` on `/inquiries/HKK-1234` -> `PERMISSION_DENIED`

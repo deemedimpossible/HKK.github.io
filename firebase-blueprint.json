@@ -14,12 +14,14 @@
         },
         "travelerName": {
           "type": "string",
-          "description": "Optional name provided by the traveler.",
+          "description": "Full name provided by the traveler.",
+          "minLength": 1,
           "maxLength": 100
         },
         "travelerContact": {
           "type": "string",
-          "description": "Optional contact email, phone, or handle provided by the traveler.",
+          "description": "Contact email, phone, or handle provided by the traveler.",
+          "minLength": 1,
           "maxLength": 160
         },
         "flightBooked": {
@@ -83,6 +85,11 @@
           "description": "Top priorities for first-time visitors.",
           "maxLength": 1200
         },
+        "additionalInfo": {
+          "type": "string",
+          "description": "Optional additional information, preferences, or concerns shared by the traveler.",
+          "maxLength": 1500
+        },
         "googleFormStatus": {
           "type": "string",
           "enum": ["synced", "unverified", "unavailable"],
@@ -130,11 +137,199 @@
         "highlights",
         "missed",
         "excitedFor",
+        "additionalInfo",
         "googleFormStatus",
         "ownerStatus",
         "ownerNotes",
         "source",
         "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TripWorkspaceSnapshot": {
+      "title": "TripWorkspaceSnapshot",
+      "description": "A traveler's synced trip calendar, hotel bookings, day plans, notes, and planning workbook snapshot linked to their inquiry reference code.",
+      "type": "object",
+      "properties": {
+        "referenceCode": {
+          "type": "string",
+          "description": "Associated concierge inquiry reference code.",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "destination": {
+          "type": "string",
+          "description": "Trip destination name.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "travelerName": {
+          "type": "string",
+          "description": "Traveler full name.",
+          "maxLength": 100
+        },
+        "travelerContact": {
+          "type": "string",
+          "description": "Traveler contact email or phone.",
+          "maxLength": 160
+        },
+        "selectedDates": {
+          "type": "array",
+          "description": "Manually selected calendar dates (YYYY-MM-DD), bounded to 90 entries."
+        },
+        "hotelBookings": {
+          "type": "array",
+          "description": "List of hotel booking objects logged by the traveler (max 30)."
+        },
+        "dayPlans": {
+          "type": "array",
+          "description": "List of day-by-day itinerary objects entered on calendar days (max 90)."
+        },
+        "generalNotes": {
+          "type": "string",
+          "description": "Freeform trip notes written by the traveler.",
+          "maxLength": 4000
+        },
+        "conciergeQuestions": {
+          "type": "string",
+          "description": "Additional concerns or follow-up questions for the concierge.",
+          "maxLength": 4000
+        },
+        "conciergeCalendarNote": {
+          "type": "string",
+          "description": "Overall concierge note or calendar guidance shared with the traveler.",
+          "maxLength": 2000
+        },
+        "workbookItems": {
+          "type": "array",
+          "description": "Custom planning workbook entries (flights, dining, activities, logistics; max 100)."
+        },
+        "checklist": {
+          "type": "array",
+          "description": "Pre-trip checklist items (max 60)."
+        },
+        "updatedBy": {
+          "type": "string",
+          "enum": ["traveler", "concierge"],
+          "description": "Author role of the workspace snapshot."
+        },
+        "source": {
+          "type": "string",
+          "description": "Origin host where the workspace snapshot was synced.",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when workspace snapshot was synced."
+        }
+      },
+      "required": [
+        "referenceCode",
+        "destination",
+        "travelerName",
+        "travelerContact",
+        "selectedDates",
+        "hotelBookings",
+        "dayPlans",
+        "generalNotes",
+        "conciergeQuestions",
+        "conciergeCalendarNote",
+        "workbookItems",
+        "checklist",
+        "updatedBy",
+        "source",
+        "createdAt"
+      ]
+    },
+    "ConciergeCalendarUpdate": {
+      "title": "ConciergeCalendarUpdate",
+      "description": "Non-PII owner-published calendar updates, hotel additions, and per-day concierge comments keyed by referenceCode so the traveler sees updates in My Trips.",
+      "type": "object",
+      "properties": {
+        "referenceCode": {
+          "type": "string",
+          "description": "Concierge inquiry reference code.",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "landDate": {
+          "type": "string",
+          "description": "Optional updated landing date (YYYY-MM-DD).",
+          "maxLength": 20
+        },
+        "returnDate": {
+          "type": "string",
+          "description": "Optional updated return date (YYYY-MM-DD).",
+          "maxLength": 20
+        },
+        "travelMonth": {
+          "type": "string",
+          "description": "Optional updated target travel month.",
+          "maxLength": 24
+        },
+        "duration": {
+          "type": "string",
+          "description": "Optional updated trip duration bucket.",
+          "maxLength": 24
+        },
+        "selectedDates": {
+          "type": "array",
+          "description": "Selected calendar dates (YYYY-MM-DD), bounded to 90 entries."
+        },
+        "hotelBookings": {
+          "type": "array",
+          "description": "Hotel booking objects (max 30)."
+        },
+        "dayPlans": {
+          "type": "array",
+          "description": "Day-by-day itinerary objects including conciergeComment (max 90)."
+        },
+        "generalNotes": {
+          "type": "string",
+          "description": "Shared trip notes.",
+          "maxLength": 4000
+        },
+        "conciergeQuestions": {
+          "type": "string",
+          "description": "Shared concierge follow-up questions.",
+          "maxLength": 4000
+        },
+        "conciergeCalendarNote": {
+          "type": "string",
+          "description": "Overall concierge calendar update message.",
+          "maxLength": 2000
+        },
+        "workbookItems": {
+          "type": "array",
+          "description": "Workbook entries (max 100)."
+        },
+        "checklist": {
+          "type": "array",
+          "description": "Pre-trip checklist items (max 60)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest concierge publish."
+        }
+      },
+      "required": [
+        "referenceCode",
+        "landDate",
+        "returnDate",
+        "travelMonth",
+        "duration",
+        "selectedDates",
+        "hotelBookings",
+        "dayPlans",
+        "generalNotes",
+        "conciergeQuestions",
+        "conciergeCalendarNote",
+        "workbookItems",
+        "checklist",
         "updatedAt"
       ]
     }
@@ -145,6 +340,18 @@
         "$ref": "#/entities/TravelInquiry"
       },
       "description": "Publicly submittable travel inquiry dropbox; readable, queryable, updatable, and deletable exclusively by kevin.kwok24@gmail.com."
+    },
+    "/trip_workspaces/{snapshotId}": {
+      "schema": {
+        "$ref": "#/entities/TripWorkspaceSnapshot"
+      },
+      "description": "Append-only traveler and concierge trip calendar, hotel bookings, notes, and workbook snapshots; readable, queryable, and deletable exclusively by kevin.kwok24@gmail.com."
+    },
+    "/concierge_calendar_updates/{referenceCode}": {
+      "schema": {
+        "$ref": "#/entities/ConciergeCalendarUpdate"
+      },
+      "description": "Non-PII split document published exclusively by kevin.kwok24@gmail.com so travelers with the matching referenceCode receive concierge calendar edits and comments."
     }
   }
 }

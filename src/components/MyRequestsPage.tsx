@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  CalendarDays,
   Check,
   Copy,
   Loader2,
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useMemo, useState } from 'react';
-import type { SubmittedRequest } from '../data/requestHistory';
+import { normalizeWorkspace, type SubmittedRequest } from '../data/requestHistory';
 import {
   BUDGET_TIERS,
   calculateNightCount,
@@ -25,8 +26,9 @@ import {
   type TravelFormState,
 } from '../data/travelForm';
 import { playPassportStamp, playSoftClick } from '../utils/sound';
-import { submitTravelInquiry } from '../utils/submitForm';
+import { submitTravelInquiry, syncTripWorkspaceToFirestore } from '../utils/submitForm';
 import { TripCostCalculator } from './TripCostCalculator';
+import { TripPlannerSection } from './TripPlannerSection';
 
 interface MyRequestsPageProps {
   requests: SubmittedRequest[];
@@ -59,6 +61,13 @@ export function MyRequestsPage({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
+  const [selectedPlannerTripId, setSelectedPlannerTripId] = useState<string>(
+    () => requests[0]?.id ?? ''
+  );
+
+  const effectivePlannerTripId = requests.some((r) => r.id === selectedPlannerTripId)
+    ? selectedPlannerTripId
+    : (requests[0]?.id ?? '');
 
   const filteredRequests = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -69,6 +78,9 @@ export function MyRequestsPage({
         req.form.destination.toLowerCase().includes(q) ||
         req.referenceCode.toLowerCase().includes(q) ||
         req.form.flightNumber.toLowerCase().includes(q) ||
+        (req.form.travelerName || '').toLowerCase().includes(q) ||
+        (req.form.travelerContact || '').toLowerCase().includes(q) ||
+        (req.form.additionalInfo || '').toLowerCase().includes(q) ||
         req.personalNote.toLowerCase().includes(q)
       );
     });
@@ -103,6 +115,12 @@ export function MyRequestsPage({
     if (!form.budget) {
       return 'Please select a nightly hotel budget.';
     }
+    if (!form.travelerName?.trim()) {
+      return 'Please enter your name.';
+    }
+    if (!form.travelerContact?.trim()) {
+      return 'Please enter your best contact (email or phone).';
+    }
     if (form.flightBooked === 'Yes') {
       if (!form.landDate || !form.returnDate) {
         return 'Please provide both landing and return flight dates.';
@@ -133,53 +151,68 @@ export function MyRequestsPage({
       return;
     }
 
+    const cleanedDraft: TravelFormState = {
+      ...draftForm,
+      destination: draftForm.destination.trim(),
+      flightNumber: draftForm.flightNumber.trim().toUpperCase(),
+      travelerName: (draftForm.travelerName || '').trim(),
+      travelerContact: (draftForm.travelerContact || '').trim(),
+      additionalInfo: (draftForm.additionalInfo || '').trim(),
+    };
+
     if (!resubmitToGoogle) {
       playSoftClick(soundEnabled);
-      onUpdateRequest({
+      const updatedTrip: SubmittedRequest = {
         ...original,
         updatedAt: new Date().toISOString(),
         customerStatus: 'Updated Locally',
         personalNote: draftNote.trim(),
-        form: {
-          ...draftForm,
-          destination: draftForm.destination.trim(),
-          flightNumber: draftForm.flightNumber.trim().toUpperCase(),
-        },
+        form: cleanedDraft,
+      };
+      onUpdateRequest(updatedTrip);
+      void syncTripWorkspaceToFirestore(
+        updatedTrip,
+        normalizeWorkspace(updatedTrip.workspace),
+        'traveler'
+      ).catch(() => {
+        // Non-fatal background sync error
       });
       setEditingId(null);
       setDraftForm(null);
-      setFeedbackBanner(`Saved changes to ${original.referenceCode}.`);
+      setFeedbackBanner(`Saved & auto-synced changes to ${original.referenceCode}.`);
       return;
     }
 
     setResubmitting(true);
     try {
       const payload =
-        draftForm.flightBooked === 'No'
+        cleanedDraft.flightBooked === 'No'
           ? {
               flightBooked: 'No' as const,
-              destination: draftForm.destination.trim(),
-              travelerName: (draftForm.travelerName || '').trim(),
-              travelerContact: (draftForm.travelerContact || '').trim(),
-              travelMonth: draftForm.travelMonth,
-              duration: draftForm.duration,
-              budget: draftForm.budget,
+              destination: cleanedDraft.destination,
+              travelerName: cleanedDraft.travelerName,
+              travelerContact: cleanedDraft.travelerContact,
+              travelMonth: cleanedDraft.travelMonth,
+              duration: cleanedDraft.duration,
+              budget: cleanedDraft.budget,
+              additionalInfo: cleanedDraft.additionalInfo,
             }
           : {
               flightBooked: 'Yes' as const,
-              destination: draftForm.destination.trim(),
-              flightNumber: draftForm.flightNumber.trim().toUpperCase(),
-              travelerName: (draftForm.travelerName || '').trim(),
-              travelerContact: (draftForm.travelerContact || '').trim(),
-              landDate: draftForm.landDate,
-              returnDate: draftForm.returnDate,
-              firstTime: draftForm.firstTime,
-              budget: draftForm.budget,
+              destination: cleanedDraft.destination,
+              flightNumber: cleanedDraft.flightNumber,
+              travelerName: cleanedDraft.travelerName,
+              travelerContact: cleanedDraft.travelerContact,
+              landDate: cleanedDraft.landDate,
+              returnDate: cleanedDraft.returnDate,
+              firstTime: cleanedDraft.firstTime,
+              budget: cleanedDraft.budget,
               highlights:
-                draftForm.firstTime === 'No' ? joinTripleNotes(draftForm.highlights) : '',
-              missed: draftForm.firstTime === 'No' ? draftForm.missed.trim() : '',
+                cleanedDraft.firstTime === 'No' ? joinTripleNotes(cleanedDraft.highlights) : '',
+              missed: cleanedDraft.firstTime === 'No' ? cleanedDraft.missed.trim() : '',
               excitedFor:
-                draftForm.firstTime === 'Yes' ? joinTripleNotes(draftForm.excitedFor) : '',
+                cleanedDraft.firstTime === 'Yes' ? joinTripleNotes(cleanedDraft.excitedFor) : '',
+              additionalInfo: cleanedDraft.additionalInfo,
             };
 
       const data = await submitTravelInquiry(payload);
@@ -190,11 +223,7 @@ export function MyRequestsPage({
         updatedAt: new Date().toISOString(),
         customerStatus: 'Re-submitted',
         personalNote: draftNote.trim(),
-        form: {
-          ...draftForm,
-          destination: draftForm.destination.trim(),
-          flightNumber: draftForm.flightNumber.trim().toUpperCase(),
-        },
+        form: cleanedDraft,
       });
       setEditingId(null);
       setDraftForm(null);
@@ -227,11 +256,14 @@ export function MyRequestsPage({
       'HKK CONCIERGE TRAVEL — MY TRIPS BRIEF',
       `Reference: ${req.referenceCode}`,
       `Status: ${req.customerStatus}`,
+      f.travelerName?.trim() ? `Traveler: ${f.travelerName.trim()}` : null,
+      f.travelerContact?.trim() ? `Best Contact: ${f.travelerContact.trim()}` : null,
       `Flight Booked: ${f.flightBooked}`,
       f.flightBooked === 'Yes' && f.flightNumber ? `Flight Number: ${f.flightNumber}` : null,
       `Destination: ${f.destination} (${deriveAirportCode(f.destination)})`,
       `Timeline: ${windowStr}`,
       `Hotel Budget / Night: ${budgetObj ? `${budgetObj.display} (${budgetObj.tierName})` : f.budget}`,
+      f.additionalInfo?.trim() ? `Additional Info / Concerns: ${f.additionalInfo.trim()}` : null,
       req.personalNote ? `Note: ${req.personalNote}` : null,
     ].filter(Boolean);
 
@@ -272,8 +304,8 @@ export function MyRequestsPage({
             My Trips
           </h1>
           <p className="text-base text-stone-600 mt-2.5 max-w-2xl leading-relaxed">
-            Review past trips, update your dates or hotel tier, send revised details back to HKK
-            Concierge, or remove trips from your list.
+            View your trip calendar, selected days, hotel bookings, notes, and custom planning
+            workbook—or update and resend submitted briefs to HKK Concierge.
           </p>
         </div>
 
@@ -286,6 +318,15 @@ export function MyRequestsPage({
           <ArrowRight className="w-4 h-4" />
         </button>
       </div>
+
+      {/* Interactive Trip Calendar, Hotel Bookings & Planning Workbook */}
+      <TripPlannerSection
+        requests={requests}
+        selectedTripId={effectivePlannerTripId}
+        soundEnabled={soundEnabled}
+        onSelectTripId={setSelectedPlannerTripId}
+        onUpdateRequest={onUpdateRequest}
+      />
 
       {/* Trip Cost Estimator */}
       <TripCostCalculator requests={requests} soundEnabled={soundEnabled} />
@@ -472,8 +513,19 @@ export function MyRequestsPage({
                     {(joinTripleNotes(f.excitedFor) ||
                       joinTripleNotes(f.highlights) ||
                       f.missed.trim() ||
+                      (f.additionalInfo || '').trim() ||
+                      (f.travelerName || '').trim() ||
+                      (f.travelerContact || '').trim() ||
                       req.personalNote.trim()) && (
                       <div className="mt-4 pt-4 border-t border-[#EFECE4] space-y-2 text-xs text-stone-600">
+                        {((f.travelerName || '').trim() || (f.travelerContact || '').trim()) && (
+                          <p>
+                            <span className="font-semibold text-[#18181B]">Contact: </span>
+                            {[f.travelerName?.trim(), f.travelerContact?.trim()]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        )}
                         {f.flightBooked === 'Yes' &&
                           f.firstTime === 'Yes' &&
                           joinTripleNotes(f.excitedFor) && (
@@ -496,6 +548,14 @@ export function MyRequestsPage({
                             {f.missed}
                           </p>
                         )}
+                        {(f.additionalInfo || '').trim() && (
+                          <p className="whitespace-pre-line">
+                            <span className="font-semibold text-[#18181B]">
+                              Additional info / concerns:{' '}
+                            </span>
+                            {f.additionalInfo?.trim()}
+                          </p>
+                        )}
                         {req.personalNote.trim() && (
                           <p>
                             <span className="font-semibold text-[#18181B]">Your note: </span>
@@ -508,6 +568,21 @@ export function MyRequestsPage({
                     {/* Action Bar */}
                     <div className="mt-6 pt-4 border-t border-[#EFECE4] flex flex-wrap items-center justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playSoftClick(soundEnabled);
+                            setSelectedPlannerTripId(req.id);
+                            document
+                              .querySelector('#trip-workbook')
+                              ?.scrollIntoView({ behavior: 'smooth' });
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-lg transition-colors whitespace-nowrap"
+                        >
+                          <CalendarDays className="w-3.5 h-3.5" />
+                          Open in Workbook
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => startEditing(req)}
@@ -803,6 +878,54 @@ export function MyRequestsPage({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label
+                          htmlFor={`edit-name-${req.id}`}
+                          className="block text-xs font-medium text-stone-700 mb-1"
+                        >
+                          Your Name <span className="text-[#B91C1C]">*</span>
+                        </label>
+                        <input
+                          id={`edit-name-${req.id}`}
+                          type="text"
+                          required
+                          maxLength={100}
+                          value={draftForm.travelerName || ''}
+                          onChange={(e) =>
+                            setDraftForm((prev) =>
+                              prev ? { ...prev, travelerName: e.target.value } : prev
+                            )
+                          }
+                          placeholder="Your full name (required)"
+                          className="w-full px-3 py-2 text-sm text-[#18181B] bg-[#F7F5F0]/60 border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A] focus:bg-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor={`edit-contact-${req.id}`}
+                          className="block text-xs font-medium text-stone-700 mb-1"
+                        >
+                          Best Contact (Email or Phone) <span className="text-[#B91C1C]">*</span>
+                        </label>
+                        <input
+                          id={`edit-contact-${req.id}`}
+                          type="text"
+                          required
+                          maxLength={160}
+                          value={draftForm.travelerContact || ''}
+                          onChange={(e) =>
+                            setDraftForm((prev) =>
+                              prev ? { ...prev, travelerContact: e.target.value } : prev
+                            )
+                          }
+                          placeholder="Email or phone number (required)"
+                          className="w-full px-3 py-2 text-sm text-[#18181B] bg-[#F7F5F0]/60 border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A] focus:bg-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label
                           htmlFor={`edit-budget-${req.id}`}
                           className="block text-xs font-medium text-stone-700 mb-1"
                         >
@@ -843,6 +966,28 @@ export function MyRequestsPage({
                           className="w-full px-3 py-2 text-sm text-[#18181B] bg-[#F7F5F0]/60 border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A] focus:bg-white"
                         />
                       </div>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor={`edit-additional-${req.id}`}
+                        className="block text-xs font-medium text-stone-700 mb-1"
+                      >
+                        Additional Info or Concerns (Optional)
+                      </label>
+                      <textarea
+                        id={`edit-additional-${req.id}`}
+                        rows={2}
+                        maxLength={1500}
+                        value={draftForm.additionalInfo || ''}
+                        onChange={(e) =>
+                          setDraftForm((prev) =>
+                            prev ? { ...prev, additionalInfo: e.target.value } : prev
+                          )
+                        }
+                        placeholder="Dietary preferences, mobility notes, special occasions, or questions..."
+                        className="w-full px-3 py-2 text-sm text-[#18181B] bg-[#F7F5F0]/60 border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A] focus:bg-white"
+                      />
                     </div>
 
                     {editError && (

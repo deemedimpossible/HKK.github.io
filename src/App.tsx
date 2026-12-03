@@ -124,6 +124,9 @@ export default function App() {
       ...form,
       destination: form.destination.trim(),
       flightNumber: form.flightNumber.trim().toUpperCase(),
+      travelerName: (form.travelerName || '').trim(),
+      travelerContact: (form.travelerContact || '').trim(),
+      additionalInfo: (form.additionalInfo || '').trim(),
       highlights: [...form.highlights] as [string, string, string],
       excitedFor: [...form.excitedFor] as [string, string, string],
     };

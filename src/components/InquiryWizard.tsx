@@ -110,6 +110,10 @@ export function InquiryWizard({
     Boolean(form.landDate && form.returnDate) &&
     new Date(`${form.returnDate}T00:00:00`) < new Date(`${form.landDate}T00:00:00`);
 
+  const hasTravelerContact = Boolean(
+    form.travelerName?.trim() && form.travelerContact?.trim()
+  );
+
   const canContinueStep = (targetStep: number): boolean => {
     if (targetStep === 1) {
       return form.flightBooked === 'Yes' || form.flightBooked === 'No';
@@ -117,7 +121,7 @@ export function InquiryWizard({
     if (form.flightBooked === 'No') {
       if (targetStep === 2) return form.destination.trim().length > 0;
       if (targetStep === 3) return Boolean(form.travelMonth && form.duration);
-      if (targetStep === 4) return Boolean(form.budget);
+      if (targetStep === 4) return Boolean(form.budget) && hasTravelerContact;
     }
     if (form.flightBooked === 'Yes') {
       if (targetStep === 2) {
@@ -129,7 +133,7 @@ export function InquiryWizard({
         );
       }
       if (targetStep === 3) return form.firstTime === 'Yes' || form.firstTime === 'No';
-      if (targetStep === 4) return Boolean(form.budget);
+      if (targetStep === 4) return Boolean(form.budget) && hasTravelerContact;
     }
     return false;
   };
@@ -208,8 +212,16 @@ export function InquiryWizard({
 
   const handleSubmit = async () => {
     setErrorMsg(null);
-    if (!canContinueStep(4)) {
+    if (!form.budget) {
       setErrorMsg('Please choose a nightly hotel budget before submitting.');
+      return;
+    }
+    if (!form.travelerName?.trim()) {
+      setErrorMsg('Please enter your name before submitting.');
+      return;
+    }
+    if (!form.travelerContact?.trim()) {
+      setErrorMsg('Please enter your best contact (email or phone) before submitting.');
       return;
     }
 
@@ -225,6 +237,7 @@ export function InquiryWizard({
               travelMonth: form.travelMonth,
               duration: form.duration,
               budget: form.budget,
+              additionalInfo: (form.additionalInfo || '').trim(),
             }
           : {
               flightBooked: 'Yes' as const,
@@ -239,6 +252,7 @@ export function InquiryWizard({
               highlights: form.firstTime === 'No' ? joinTripleNotes(form.highlights) : '',
               missed: form.firstTime === 'No' ? form.missed.trim() : '',
               excitedFor: form.firstTime === 'Yes' ? joinTripleNotes(form.excitedFor) : '',
+              additionalInfo: (form.additionalInfo || '').trim(),
             };
 
       const data = await submitTravelInquiry(payload);
@@ -1128,39 +1142,70 @@ export function InquiryWizard({
               </div>
             )}
 
-            {/* OPTIONAL TRAVELER NAME & CONTACT ON STEP 4 */}
+            {/* MANDATORY TRAVELER NAME & CONTACT + OPTIONAL ADDITIONAL INFO ON STEP 4 */}
             {step === 4 && (
-              <div className="mt-8 pt-6 border-t border-[#EFECE4]">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="text-sm font-medium text-[#18181B]">
-                    Your name &amp; best contact
-                  </span>
-                  <span className="text-xs text-stone-500">
-                    Optional — helps us follow up on your brief
-                  </span>
+              <div className="mt-8 pt-6 border-t border-[#EFECE4] space-y-6">
+                <div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="text-sm font-medium text-[#18181B]">
+                      Your name &amp; best contact <span className="text-[#B91C1C]">*</span>
+                    </span>
+                    <span className="text-xs text-stone-500">
+                      Required · So we can follow up with your itinerary
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                    <input
+                      type="text"
+                      required
+                      maxLength={100}
+                      value={form.travelerName || ''}
+                      onChange={(e) => {
+                        setErrorMsg(null);
+                        onChangeForm((prev) => ({ ...prev, travelerName: e.target.value }));
+                      }}
+                      placeholder="Your full name (required)"
+                      aria-label="Your full name (required)"
+                      className="w-full px-3.5 py-2.5 text-sm text-[#18181B] bg-[#F7F5F0]/60 border border-[#D6CFC2] rounded-xl focus:outline-none focus:border-[#1E3A8A] focus:bg-white transition-colors"
+                    />
+                    <input
+                      type="text"
+                      required
+                      maxLength={160}
+                      value={form.travelerContact || ''}
+                      onChange={(e) => {
+                        setErrorMsg(null);
+                        onChangeForm((prev) => ({ ...prev, travelerContact: e.target.value }));
+                      }}
+                      placeholder="Email or phone number (required)"
+                      aria-label="Email or phone number (required)"
+                      className="w-full px-3.5 py-2.5 text-sm text-[#18181B] bg-[#F7F5F0]/60 border border-[#D6CFC2] rounded-xl focus:outline-none focus:border-[#1E3A8A] focus:bg-white transition-colors"
+                    />
+                  </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
-                  <input
-                    type="text"
-                    maxLength={100}
-                    value={form.travelerName || ''}
+
+                <div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <label
+                      htmlFor="additional-info"
+                      className="text-sm font-medium text-[#18181B]"
+                    >
+                      Additional info or concerns
+                    </label>
+                    <span className="text-xs text-stone-500">
+                      Optional — feel free to skip
+                    </span>
+                  </div>
+                  <textarea
+                    id="additional-info"
+                    rows={3}
+                    maxLength={1500}
+                    value={form.additionalInfo || ''}
                     onChange={(e) =>
-                      onChangeForm((prev) => ({ ...prev, travelerName: e.target.value }))
+                      onChangeForm((prev) => ({ ...prev, additionalInfo: e.target.value }))
                     }
-                    placeholder="Your name (optional)"
-                    aria-label="Your name (optional)"
-                    className="w-full px-3.5 py-2.5 text-sm text-[#18181B] bg-[#F7F5F0]/60 border border-[#D6CFC2] rounded-xl focus:outline-none focus:border-[#1E3A8A] focus:bg-white transition-colors"
-                  />
-                  <input
-                    type="text"
-                    maxLength={160}
-                    value={form.travelerContact || ''}
-                    onChange={(e) =>
-                      onChangeForm((prev) => ({ ...prev, travelerContact: e.target.value }))
-                    }
-                    placeholder="Email or phone (optional)"
-                    aria-label="Email or phone (optional)"
-                    className="w-full px-3.5 py-2.5 text-sm text-[#18181B] bg-[#F7F5F0]/60 border border-[#D6CFC2] rounded-xl focus:outline-none focus:border-[#1E3A8A] focus:bg-white transition-colors"
+                    placeholder="Dietary preferences, mobility or accessibility notes, celebration details, pace preferences, or any questions..."
+                    className="mt-2.5 w-full px-3.5 py-2.5 text-sm text-[#18181B] bg-[#F7F5F0]/60 border border-[#D6CFC2] rounded-xl focus:outline-none focus:border-[#1E3A8A] focus:bg-white transition-colors"
                   />
                 </div>
               </div>

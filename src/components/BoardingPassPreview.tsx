@@ -72,6 +72,8 @@ export function BoardingPassPreview({
     const lines = [
       'HKK CONCIERGE TRAVEL — TRIP BRIEF',
       submittedRef ? `Reference: ${submittedRef}` : null,
+      form.travelerName?.trim() ? `Traveler: ${form.travelerName.trim()}` : null,
+      form.travelerContact?.trim() ? `Best Contact: ${form.travelerContact.trim()}` : null,
       `Flight Booked: ${form.flightBooked || 'Pending'}`,
       form.flightBooked === 'Yes' && form.flightNumber.trim()
         ? `Flight Number: ${form.flightNumber.trim().toUpperCase()}`
@@ -91,6 +93,10 @@ export function BoardingPassPreview({
         if (highlights) lines.push(`Last Trip Highlights:\n${highlights}`);
         if (form.missed.trim()) lines.push(`Missed Last Time:\n${form.missed.trim()}`);
       }
+    }
+
+    if (form.additionalInfo?.trim()) {
+      lines.push(`Additional Info / Concerns:\n${form.additionalInfo.trim()}`);
     }
 
     return lines.filter(Boolean).join('\n');
@@ -242,7 +248,8 @@ export function BoardingPassPreview({
         {/* Live Notes Snippet if Entered */}
         {(joinTripleNotes(form.excitedFor) ||
           joinTripleNotes(form.highlights) ||
-          form.missed.trim()) && (
+          form.missed.trim() ||
+          (form.additionalInfo || '').trim()) && (
           <div className="pt-3 border-t border-[#EFECE4] space-y-2">
             <div className="text-[11px] uppercase tracking-wider text-stone-500">
               Concierge Notes
@@ -260,6 +267,12 @@ export function BoardingPassPreview({
             {form.flightBooked === 'Yes' && form.firstTime === 'No' && form.missed.trim() && (
               <p className="text-xs text-stone-600 italic leading-relaxed">
                 Next up: {form.missed.trim()}
+              </p>
+            )}
+            {(form.additionalInfo || '').trim() && (
+              <p className="text-xs text-stone-700 whitespace-pre-line leading-relaxed">
+                <span className="font-semibold text-[#18181B]">Additional info: </span>
+                {form.additionalInfo?.trim()}
               </p>
             )}
           </div>

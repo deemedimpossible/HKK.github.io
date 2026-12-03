@@ -13,7 +13,10 @@ import {
 import {
   AlertCircle,
   ArrowLeft,
+  CalendarDays,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
   Lock,
@@ -25,6 +28,14 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
+import {
+  createDefaultWorkspace,
+  type ChecklistItem,
+  type DayPlanEntry,
+  type HotelBooking,
+  type TripWorkspace,
+  type WorkbookCustomItem,
+} from '../data/requestHistory';
 import {
   BUDGET_TIERS,
   calculateNightCount,
@@ -40,6 +51,12 @@ import {
   OWNER_ADMIN_EMAIL,
 } from '../firebase';
 import { playSoftClick } from '../utils/sound';
+import { publishOwnerWorkspaceUpdate } from '../utils/submitForm';
+import {
+  OwnerCustomerWorkspaceView,
+  type OwnerSchedulePatch,
+  type SyncedWorkspaceRecord,
+} from './OwnerCustomerWorkspaceView';
 
 type OwnerStatus = 'New' | 'Reviewing' | 'Itinerary Sent' | 'Booked' | 'Archived';
 type StatusFilter = 'All' | OwnerStatus;
@@ -62,6 +79,7 @@ interface FirestoreInquiryRecord {
   highlights: string;
   missed: string;
   excitedFor: string;
+  additionalInfo: string;
   googleFormStatus: 'synced' | 'unverified' | 'unavailable';
   ownerStatus: OwnerStatus;
   ownerNotes: string;
@@ -97,6 +115,11 @@ export function OwnerDashboardPage({ soundEnabled, onBackHome }: OwnerDashboardP
   const [authError, setAuthError] = useState<string | null>(null);
 
   const [inquiries, setInquiries] = useState<FirestoreInquiryRecord[]>([]);
+  const [workspacesByRef, setWorkspacesByRef] = useState<Record<string, SyncedWorkspaceRecord>>({});
+  const [collapsedWorkspaceIds, setCollapsedWorkspaceIds] = useState<Record<string, boolean>>({});
+  const [expandedFallbackCalendarIds, setExpandedFallbackCalendarIds] = useState<
+    Record<string, boolean>
+  >({});
   const [loadingInquiries, setLoadingInquiries] = useState<boolean>(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
   const [flightFilter, setFlightFilter] = useState<FlightFilter>('All');
@@ -127,13 +150,14 @@ export function OwnerDashboardPage({ soundEnabled, onBackHome }: OwnerDashboardP
   useEffect(() => {
     if (!authReady || !isAuthorizedOwner) {
       setInquiries([]);
+      setWorkspacesByRef({});
       return;
     }
 
     setLoadingInquiries(true);
-    const q = query(collection(db, 'inquiries'), orderBy('createdAt', 'desc'));
-    const unsub = onSnapshot(
-      q,
+    const qInquiries = query(collection(db, 'inquiries'), orderBy('createdAt', 'desc'));
+    const unsubInquiries = onSnapshot(
+      qInquiries,
       (snapshot) => {
         const nextList: FirestoreInquiryRecord[] = snapshot.docs.map((docSnap) => {
           const data = docSnap.data();
@@ -155,6 +179,7 @@ export function OwnerDashboardPage({ soundEnabled, onBackHome }: OwnerDashboardP
             highlights: String(data.highlights || ''),
             missed: String(data.missed || ''),
             excitedFor: String(data.excitedFor || ''),
+            additionalInfo: String(data.additionalInfo || ''),
             googleFormStatus:
               data.googleFormStatus === 'synced' || data.googleFormStatus === 'unverified'
                 ? data.googleFormStatus
@@ -181,7 +206,115 @@ export function OwnerDashboardPage({ soundEnabled, onBackHome }: OwnerDashboardP
       }
     );
 
-    return () => unsub();
+    const qWorkspaces = query(collection(db, 'trip_workspaces'), orderBy('createdAt', 'desc'));
+    const unsubWorkspaces = onSnapshot(
+      qWorkspaces,
+      (snapshot) => {
+        const nextMap: Record<string, SyncedWorkspaceRecord> = {};
+        for (const docSnap of snapshot.docs) {
+          const data = docSnap.data();
+          const refCode = String(data.referenceCode || '').trim();
+          if (!refCode || nextMap[refCode]) continue;
+
+          const selectedDates = Array.isArray(data.selectedDates)
+            ? data.selectedDates.filter((d): d is string => typeof d === 'string')
+            : [];
+
+          const hotelBookings: HotelBooking[] = Array.isArray(data.hotelBookings)
+            ? data.hotelBookings
+                .filter((b): b is Record<string, unknown> => Boolean(b && typeof b === 'object'))
+                .map((b, idx) => ({
+                  id: String(b.id || `hotel-${idx}`),
+                  hotelName: String(b.hotelName || ''),
+                  neighborhood: String(b.neighborhood || ''),
+                  checkIn: String(b.checkIn || ''),
+                  checkOut: String(b.checkOut || ''),
+                  confirmationCode: String(b.confirmationCode || ''),
+                  nightlyRate: String(b.nightlyRate || ''),
+                  status:
+                    b.status === 'Confirmed' || b.status === 'Reserved'
+                      ? b.status
+                      : 'Shortlisted',
+                  notes: String(b.notes || ''),
+                }))
+            : [];
+
+          const dayPlans: DayPlanEntry[] = Array.isArray(data.dayPlans)
+            ? data.dayPlans
+                .filter((dp): dp is Record<string, unknown> => Boolean(dp && typeof dp === 'object'))
+                .map((dp) => ({
+                  date: String(dp.date || ''),
+                  title: String(dp.title || ''),
+                  morning: String(dp.morning || ''),
+                  afternoon: String(dp.afternoon || ''),
+                  evening: String(dp.evening || ''),
+                  notes: String(dp.notes || ''),
+                  conciergeComment: String(dp.conciergeComment || ''),
+                }))
+                .filter((dp) => Boolean(dp.date))
+            : [];
+
+          const workbookItems: WorkbookCustomItem[] = Array.isArray(data.workbookItems)
+            ? data.workbookItems
+                .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === 'object'))
+                .map((it, idx) => ({
+                  id: String(it.id || `item-${idx}`),
+                  category:
+                    it.category === 'Flight & Transit' ||
+                    it.category === 'Dining' ||
+                    it.category === 'Activities' ||
+                    it.category === 'Logistics'
+                      ? it.category
+                      : 'Other',
+                  title: String(it.title || ''),
+                  date: String(it.date || ''),
+                  details: String(it.details || ''),
+                }))
+            : [];
+
+          const checklist: ChecklistItem[] = Array.isArray(data.checklist)
+            ? data.checklist
+                .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+                .map((c, idx) => ({
+                  id: String(c.id || `chk-${idx}`),
+                  label: String(c.label || ''),
+                  done: Boolean(c.done),
+                }))
+            : [];
+
+          nextMap[refCode] = {
+            id: docSnap.id,
+            referenceCode: refCode,
+            destination: String(data.destination || ''),
+            travelerName: String(data.travelerName || ''),
+            travelerContact: String(data.travelerContact || ''),
+            selectedDates,
+            hotelBookings,
+            dayPlans,
+            generalNotes: String(data.generalNotes || ''),
+            conciergeQuestions: String(data.conciergeQuestions || ''),
+            conciergeCalendarNote: String(data.conciergeCalendarNote || ''),
+            workbookItems,
+            checklist,
+            updatedBy: data.updatedBy === 'concierge' ? 'concierge' : 'traveler',
+            syncedAtMs: timestampToMs(data.createdAt),
+          };
+        }
+        setWorkspacesByRef(nextMap);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'trip_workspaces');
+        } catch (wrapped) {
+          setFirestoreAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+      }
+    );
+
+    return () => {
+      unsubInquiries();
+      unsubWorkspaces();
+    };
   }, [authReady, isAuthorizedOwner]);
 
   const handleSignIn = async () => {
@@ -214,16 +347,32 @@ export function OwnerDashboardPage({ soundEnabled, onBackHome }: OwnerDashboardP
       if (statusFilter !== 'All' && item.ownerStatus !== statusFilter) return false;
       if (flightFilter !== 'All' && item.flightBooked !== flightFilter) return false;
       if (!q) return true;
+      const ws = workspacesByRef[item.referenceCode];
+      const workspaceMatches = Boolean(
+        ws &&
+          (ws.generalNotes.toLowerCase().includes(q) ||
+            ws.conciergeQuestions.toLowerCase().includes(q) ||
+            ws.conciergeCalendarNote.toLowerCase().includes(q) ||
+            ws.hotelBookings.some((b) => b.hotelName.toLowerCase().includes(q)) ||
+            ws.workbookItems.some((w) => w.title.toLowerCase().includes(q)) ||
+            ws.dayPlans.some(
+              (dp) =>
+                dp.title.toLowerCase().includes(q) ||
+                (dp.conciergeComment || '').toLowerCase().includes(q)
+            ))
+      );
       return (
         item.destination.toLowerCase().includes(q) ||
         item.referenceCode.toLowerCase().includes(q) ||
         item.travelerName.toLowerCase().includes(q) ||
         item.travelerContact.toLowerCase().includes(q) ||
         item.flightNumber.toLowerCase().includes(q) ||
-        item.ownerNotes.toLowerCase().includes(q)
+        item.additionalInfo.toLowerCase().includes(q) ||
+        item.ownerNotes.toLowerCase().includes(q) ||
+        workspaceMatches
       );
     });
-  }, [inquiries, statusFilter, flightFilter, searchQuery]);
+  }, [inquiries, workspacesByRef, statusFilter, flightFilter, searchQuery]);
 
   const counts = useMemo(() => {
     const newCount = inquiries.filter((i) => i.ownerStatus === 'New').length;
@@ -283,8 +432,47 @@ export function OwnerDashboardPage({ soundEnabled, onBackHome }: OwnerDashboardP
     }
   };
 
+  const handleOwnerAutoSaveWorkspace = async (
+    item: FirestoreInquiryRecord,
+    nextWorkspace: TripWorkspace,
+    schedulePatch?: OwnerSchedulePatch
+  ) => {
+    const nextLand = schedulePatch ? schedulePatch.landDate : item.landDate;
+    const nextReturn = schedulePatch ? schedulePatch.returnDate : item.returnDate;
+    const nextMonth = schedulePatch ? schedulePatch.travelMonth : item.travelMonth;
+    const nextDuration = schedulePatch ? schedulePatch.duration : item.duration;
+
+    await publishOwnerWorkspaceUpdate({
+      referenceCode: item.referenceCode,
+      destination: item.destination,
+      travelerName: item.travelerName,
+      travelerContact: item.travelerContact,
+      landDate: nextLand,
+      returnDate: nextReturn,
+      travelMonth: nextMonth,
+      duration: nextDuration,
+      workspace: nextWorkspace,
+    });
+
+    if (schedulePatch) {
+      const docPath = `inquiries/${item.id}`;
+      try {
+        await updateDoc(doc(db, 'inquiries', item.id), {
+          landDate: nextLand.trim().slice(0, 20),
+          returnDate: nextReturn.trim().slice(0, 20),
+          travelMonth: nextMonth.trim().slice(0, 24),
+          duration: nextDuration.trim().slice(0, 24),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, docPath);
+      }
+    }
+  };
+
   const handleCopyBrief = async (item: FirestoreInquiryRecord) => {
     const budgetTier = BUDGET_TIERS.find((b) => b.value === item.budget);
+    const ws = workspacesByRef[item.referenceCode];
     const lines = [
       `HKK Concierge Travel · Inquiry ${item.referenceCode}`,
       `Submitted: ${new Date(item.createdAtMs).toLocaleString()}`,
@@ -301,6 +489,31 @@ export function OwnerDashboardPage({ soundEnabled, onBackHome }: OwnerDashboardP
       item.excitedFor ? `Excited For:\n${item.excitedFor}` : null,
       item.highlights ? `Highlights:\n${item.highlights}` : null,
       item.missed ? `Missed Last Time:\n${item.missed}` : null,
+      item.additionalInfo ? `Additional Info / Concerns:\n${item.additionalInfo}` : null,
+      ws?.selectedDates.length ? `Selected Calendar Days: ${ws.selectedDates.join(', ')}` : null,
+      ws?.conciergeCalendarNote ? `Concierge Calendar Update:\n${ws.conciergeCalendarNote}` : null,
+      ws?.generalNotes ? `Traveler Trip Notes:\n${ws.generalNotes}` : null,
+      ws?.conciergeQuestions ? `Traveler Questions:\n${ws.conciergeQuestions}` : null,
+      ws?.hotelBookings.length
+        ? `Hotel Bookings:\n${ws.hotelBookings
+            .map((b) => `- ${b.hotelName} (${b.status}): ${b.checkIn || 'TBD'} -> ${b.checkOut || 'TBD'}`)
+            .join('\n')}`
+        : null,
+      ws?.dayPlans.length
+        ? `Day-by-Day Plans:\n${ws.dayPlans
+            .map(
+              (dp) =>
+                `- ${dp.date}: ${dp.title || dp.morning || dp.afternoon || dp.evening || dp.notes}${
+                  dp.conciergeComment ? ` [Concierge: ${dp.conciergeComment}]` : ''
+                }`
+            )
+            .join('\n')}`
+        : null,
+      ws?.workbookItems.length
+        ? `Workbook Entries:\n${ws.workbookItems
+            .map((w) => `- [${w.category}] ${w.title}${w.date ? ` (${w.date})` : ''}`)
+            .join('\n')}`
+        : null,
       item.ownerNotes ? `Concierge Notes:\n${item.ownerNotes}` : null,
     ]
       .filter(Boolean)
@@ -331,6 +544,7 @@ export function OwnerDashboardPage({ soundEnabled, onBackHome }: OwnerDashboardP
       'Excited For',
       'Highlights',
       'Missed',
+      'Additional Info',
       'Owner Notes',
       'Source',
     ];
@@ -352,6 +566,7 @@ export function OwnerDashboardPage({ soundEnabled, onBackHome }: OwnerDashboardP
       item.excitedFor,
       item.highlights,
       item.missed,
+      item.additionalInfo,
       item.ownerNotes,
       item.source,
     ]);
@@ -605,6 +820,9 @@ export function OwnerDashboardPage({ soundEnabled, onBackHome }: OwnerDashboardP
                 const airportCode = deriveAirportCode(item.destination);
                 const noteValue = noteDrafts[item.id] ?? item.ownerNotes;
                 const noteDirty = noteValue !== item.ownerNotes;
+                const syncedWorkspace = workspacesByRef[item.referenceCode];
+                const isWorkspaceExpanded = !collapsedWorkspaceIds[item.id];
+                const showFallbackCalendar = Boolean(expandedFallbackCalendarIds[item.id]);
 
                 return (
                   <article
@@ -792,8 +1010,8 @@ export function OwnerDashboardPage({ soundEnabled, onBackHome }: OwnerDashboardP
                       </div>
                     </div>
 
-                    {/* Reflections / Wishes */}
-                    {(item.excitedFor || item.highlights || item.missed) && (
+                    {/* Reflections / Wishes / Additional Info */}
+                    {(item.excitedFor || item.highlights || item.missed || item.additionalInfo) && (
                       <div className="py-4 border-b border-[#EFECE4] grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm">
                         {item.excitedFor && (
                           <div>
@@ -824,6 +1042,133 @@ export function OwnerDashboardPage({ soundEnabled, onBackHome }: OwnerDashboardP
                               {item.missed}
                             </p>
                           </div>
+                        )}
+                        {item.additionalInfo && (
+                          <div className="md:col-span-2">
+                            <div className="text-[11px] uppercase tracking-wider text-stone-500 mb-1">
+                              Additional Info / Concerns
+                            </div>
+                            <p className="text-stone-700 whitespace-pre-line leading-relaxed">
+                              {item.additionalInfo}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Traveler Calendar, Hotel Bookings, Notes & Workbook */}
+                    {syncedWorkspace ? (
+                      <div className="border-b border-[#EFECE4]">
+                        <div className="py-3.5 flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                            <CalendarDays className="w-3.5 h-3.5 text-[#1E3A8A] shrink-0" />
+                            <span className="font-semibold text-[#18181B]">
+                              Traveler Calendar &amp; Trip Workbook
+                            </span>
+                            <span className="font-mono-tabular text-stone-500">
+                              {syncedWorkspace.selectedDates.length} selected days ·{' '}
+                              {syncedWorkspace.hotelBookings.length} hotels ·{' '}
+                              {syncedWorkspace.dayPlans.length} day plans
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCollapsedWorkspaceIds((prev) => ({
+                                ...prev,
+                                [item.id]: !prev[item.id],
+                              }))
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#1E3A8A] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                          >
+                            {isWorkspaceExpanded ? (
+                              <>
+                                <ChevronUp className="w-3.5 h-3.5" />
+                                Hide Calendar &amp; Editor
+                              </>
+                            ) : (
+                              <>
+                                <ChevronDown className="w-3.5 h-3.5" />
+                                Edit Calendar &amp; Notes
+                              </>
+                            )}
+                          </button>
+                        </div>
+
+                        {isWorkspaceExpanded && (
+                          <OwnerCustomerWorkspaceView
+                            workspace={syncedWorkspace}
+                            flightBooked={item.flightBooked}
+                            landDate={item.landDate}
+                            returnDate={item.returnDate}
+                            travelMonth={item.travelMonth}
+                            duration={item.duration}
+                            soundEnabled={soundEnabled}
+                            onAutoSaveWorkspace={(nextWs, schedulePatch) =>
+                              handleOwnerAutoSaveWorkspace(item, nextWs, schedulePatch)
+                            }
+                          />
+                        )}
+                      </div>
+                    ) : (
+                      <div className="py-3.5 border-b border-[#EFECE4]">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500">
+                          <span>
+                            No updates synced from traveler&apos;s My Trips yet—you can still open
+                            their calendar to edit dates or leave comments.
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedFallbackCalendarIds((prev) => ({
+                                ...prev,
+                                [item.id]: !prev[item.id],
+                              }))
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#1E3A8A] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                          >
+                            {showFallbackCalendar ? (
+                              <>
+                                <ChevronUp className="w-3.5 h-3.5" />
+                                Hide Calendar Editor
+                              </>
+                            ) : (
+                              <>
+                                <ChevronDown className="w-3.5 h-3.5" />
+                                Open Calendar &amp; Editor
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        {showFallbackCalendar && (
+                          <OwnerCustomerWorkspaceView
+                            workspace={{
+                              id: `preview-${item.id}`,
+                              referenceCode: item.referenceCode,
+                              destination: item.destination,
+                              travelerName: item.travelerName,
+                              travelerContact: item.travelerContact,
+                              selectedDates: [],
+                              hotelBookings: [],
+                              dayPlans: [],
+                              generalNotes: '',
+                              conciergeQuestions: '',
+                              conciergeCalendarNote: '',
+                              workbookItems: [],
+                              checklist: createDefaultWorkspace().checklist,
+                              updatedBy: 'concierge',
+                              syncedAtMs: item.createdAtMs,
+                            }}
+                            flightBooked={item.flightBooked}
+                            landDate={item.landDate}
+                            returnDate={item.returnDate}
+                            travelMonth={item.travelMonth}
+                            duration={item.duration}
+                            soundEnabled={soundEnabled}
+                            onAutoSaveWorkspace={(nextWs, schedulePatch) =>
+                              handleOwnerAutoSaveWorkspace(item, nextWs, schedulePatch)
+                            }
+                          />
                         )}
                       </div>
                     )}

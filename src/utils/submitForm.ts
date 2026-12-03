@@ -1,4 +1,5 @@
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import type { SubmittedRequest, TripWorkspace } from '../data/requestHistory';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 
 const GOOGLE_FORM_URL =
@@ -29,6 +30,7 @@ export interface TravelSubmitPayload {
   highlights?: string;
   missed?: string;
   excitedFor?: string;
+  additionalInfo?: string;
 }
 
 function makeReferenceCode(): string {
@@ -105,6 +107,12 @@ function buildGoogleFormParams(payload: TravelSubmitPayload): URLSearchParams {
 export async function submitTravelInquiry(
   payload: TravelSubmitPayload
 ): Promise<{ referenceCode: string; googleFormStatus: 'synced' | 'unverified' | 'unavailable' }> {
+  const cleanTravelerName = (payload.travelerName || '').trim().slice(0, 100);
+  const cleanTravelerContact = (payload.travelerContact || '').trim().slice(0, 160);
+  if (!cleanTravelerName || !cleanTravelerContact) {
+    throw new Error('Please enter both your name and best contact before submitting.');
+  }
+
   let referenceCode = makeReferenceCode();
   let googleFormStatus: 'synced' | 'unverified' | 'unavailable' = 'unavailable';
 
@@ -181,8 +189,8 @@ export async function submitTravelInquiry(
   try {
     await setDoc(doc(db, 'inquiries', docId), {
       referenceCode: safeRef,
-      travelerName: (payload.travelerName || '').trim().slice(0, 100),
-      travelerContact: (payload.travelerContact || '').trim().slice(0, 160),
+      travelerName: cleanTravelerName,
+      travelerContact: cleanTravelerContact,
       flightBooked: payload.flightBooked,
       destination: cleanDestination,
       flightNumber: (payload.flightNumber || '').trim().toUpperCase().slice(0, 40),
@@ -195,6 +203,7 @@ export async function submitTravelInquiry(
       highlights: (payload.highlights || '').trim().slice(0, 1200),
       missed: (payload.missed || '').trim().slice(0, 1200),
       excitedFor: (payload.excitedFor || '').trim().slice(0, 1200),
+      additionalInfo: (payload.additionalInfo || '').trim().slice(0, 1500),
       googleFormStatus,
       ownerStatus: 'New',
       ownerNotes: '',
@@ -207,4 +216,160 @@ export async function submitTravelInquiry(
   }
 
   return { referenceCode: safeRef, googleFormStatus };
+}
+
+function sanitizeSafeRef(rawRef: string): string {
+  const safeRefBase = rawRef.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+  return safeRefBase.length >= 4 ? safeRefBase : `${safeRefBase}0000`.slice(0, 4);
+}
+
+function serializeWorkspacePayload(workspace: TripWorkspace) {
+  const cleanSelectedDates = workspace.selectedDates
+    .filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .slice(0, 90);
+
+  const cleanHotels = workspace.hotelBookings.slice(0, 30).map((b) => ({
+    id: String(b.id || '').slice(0, 64),
+    hotelName: String(b.hotelName || '').trim().slice(0, 140),
+    neighborhood: String(b.neighborhood || '').trim().slice(0, 120),
+    checkIn: String(b.checkIn || '').trim().slice(0, 20),
+    checkOut: String(b.checkOut || '').trim().slice(0, 20),
+    confirmationCode: String(b.confirmationCode || '').trim().slice(0, 60),
+    nightlyRate: String(b.nightlyRate || '').trim().slice(0, 40),
+    status: String(b.status || 'Shortlisted').slice(0, 24),
+    notes: String(b.notes || '').trim().slice(0, 500),
+  }));
+
+  const cleanDayPlans = Object.values(workspace.dayPlans)
+    .filter((dp) => dp && typeof dp.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dp.date))
+    .slice(0, 90)
+    .map((dp) => ({
+      date: String(dp.date).trim().slice(0, 20),
+      title: String(dp.title || '').trim().slice(0, 160),
+      morning: String(dp.morning || '').trim().slice(0, 400),
+      afternoon: String(dp.afternoon || '').trim().slice(0, 400),
+      evening: String(dp.evening || '').trim().slice(0, 400),
+      notes: String(dp.notes || '').trim().slice(0, 600),
+      conciergeComment: String(dp.conciergeComment || '').trim().slice(0, 800),
+    }));
+
+  const cleanWorkbookItems = workspace.workbookItems.slice(0, 100).map((item) => ({
+    id: String(item.id || '').slice(0, 64),
+    category: String(item.category || 'Other').slice(0, 32),
+    title: String(item.title || '').trim().slice(0, 160),
+    date: String(item.date || '').trim().slice(0, 20),
+    details: String(item.details || '').trim().slice(0, 500),
+  }));
+
+  const cleanChecklist = workspace.checklist.slice(0, 60).map((c) => ({
+    id: String(c.id || '').slice(0, 64),
+    label: String(c.label || '').trim().slice(0, 200),
+    done: Boolean(c.done),
+  }));
+
+  return {
+    selectedDates: cleanSelectedDates,
+    hotelBookings: cleanHotels,
+    dayPlans: cleanDayPlans,
+    generalNotes: workspace.generalNotes.trim().slice(0, 4000),
+    conciergeQuestions: workspace.conciergeQuestions.trim().slice(0, 4000),
+    conciergeCalendarNote: (workspace.conciergeCalendarNote || '').trim().slice(0, 2000),
+    workbookItems: cleanWorkbookItems,
+    checklist: cleanChecklist,
+  };
+}
+
+export async function syncTripWorkspaceToFirestore(
+  trip: SubmittedRequest,
+  workspace: TripWorkspace,
+  updatedBy: 'traveler' | 'concierge' = 'traveler'
+): Promise<void> {
+  const safeRef = sanitizeSafeRef(trip.referenceCode);
+  const snapshotId = makeFirestoreDocId(safeRef);
+  const path = `trip_workspaces/${snapshotId}`;
+
+  const cleanDestination = trip.form.destination.trim().slice(0, 200) || 'Trip Plan';
+  const cleanTravelerName = (trip.form.travelerName || '').trim().slice(0, 100);
+  const cleanTravelerContact = (trip.form.travelerContact || '').trim().slice(0, 160);
+  const sourceHost =
+    typeof window !== 'undefined' && window.location?.host
+      ? window.location.host.slice(0, 80)
+      : 'web';
+
+  const serialized = serializeWorkspacePayload(workspace);
+
+  try {
+    await setDoc(doc(db, 'trip_workspaces', snapshotId), {
+      referenceCode: safeRef,
+      destination: cleanDestination,
+      travelerName: cleanTravelerName,
+      travelerContact: cleanTravelerContact,
+      ...serialized,
+      updatedBy,
+      source: sourceHost,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export interface OwnerCalendarPublishInput {
+  referenceCode: string;
+  destination: string;
+  travelerName: string;
+  travelerContact: string;
+  landDate: string;
+  returnDate: string;
+  travelMonth: string;
+  duration: string;
+  workspace: TripWorkspace;
+}
+
+export async function publishOwnerWorkspaceUpdate(
+  input: OwnerCalendarPublishInput
+): Promise<void> {
+  const safeRef = sanitizeSafeRef(input.referenceCode);
+  const snapshotId = makeFirestoreDocId(safeRef);
+  const snapshotPath = `trip_workspaces/${snapshotId}`;
+  const liveUpdatePath = `concierge_calendar_updates/${safeRef}`;
+
+  const cleanDestination = input.destination.trim().slice(0, 200) || 'Trip Plan';
+  const cleanTravelerName = input.travelerName.trim().slice(0, 100);
+  const cleanTravelerContact = input.travelerContact.trim().slice(0, 160);
+  const sourceHost =
+    typeof window !== 'undefined' && window.location?.host
+      ? window.location.host.slice(0, 80)
+      : 'web';
+
+  const serialized = serializeWorkspacePayload(input.workspace);
+
+  try {
+    await setDoc(doc(db, 'trip_workspaces', snapshotId), {
+      referenceCode: safeRef,
+      destination: cleanDestination,
+      travelerName: cleanTravelerName,
+      travelerContact: cleanTravelerContact,
+      ...serialized,
+      updatedBy: 'concierge',
+      source: sourceHost,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, snapshotPath);
+  }
+
+  try {
+    await setDoc(doc(db, 'concierge_calendar_updates', safeRef), {
+      referenceCode: safeRef,
+      landDate: input.landDate.trim().slice(0, 20),
+      returnDate: input.returnDate.trim().slice(0, 20),
+      travelMonth: input.travelMonth.trim().slice(0, 24),
+      duration: input.duration.trim().slice(0, 24),
+      ...serialized,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, liveUpdatePath);
+  }
 }

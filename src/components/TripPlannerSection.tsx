@@ -38,6 +38,14 @@ import {
 } from '../data/requestHistory';
 import { BUDGET_TIERS, MONTHS } from '../data/travelForm';
 import { db } from '../firebase';
+import {
+  DEFAULT_CAD_RATES,
+  formatCurrencyValue,
+  formatRawBudgetValue,
+  formatTierDisplay,
+  roundNiceCurrencyAmount,
+  type CurrencyCode,
+} from '../utils/currency';
 import { playSoftClick } from '../utils/sound';
 import { syncTripWorkspaceToFirestore } from '../utils/submitForm';
 
@@ -45,6 +53,8 @@ interface TripPlannerSectionProps {
   requests: SubmittedRequest[];
   selectedTripId: string;
   soundEnabled: boolean;
+  currency?: CurrencyCode;
+  exchangeRates?: Record<CurrencyCode, number>;
   onSelectTripId: (id: string) => void;
   onUpdateRequest: (updated: SubmittedRequest) => void;
   onProceedWithDates?: (startYmd: string, endYmd: string, trip?: SubmittedRequest) => void;
@@ -209,6 +219,8 @@ export function TripPlannerSection({
   requests,
   selectedTripId,
   soundEnabled,
+  currency = 'CAD',
+  exchangeRates = DEFAULT_CAD_RATES,
   onSelectTripId,
   onUpdateRequest,
   onProceedWithDates,
@@ -2396,7 +2408,10 @@ export function TripPlannerSection({
                     onChange={(e) =>
                       setHotelDraft((prev) => ({ ...prev, nightlyRate: e.target.value }))
                     }
-                    placeholder="e.g., $280/night"
+                    placeholder={`e.g., ${formatCurrencyValue(
+                      roundNiceCurrencyAmount(280, currency, exchangeRates),
+                      currency
+                    )}/night`}
                     className="w-full font-mono-tabular px-3 py-2 text-sm text-[#18181B] bg-white border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
                   />
                 </div>
@@ -2612,9 +2627,15 @@ export function TripPlannerSection({
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] text-stone-500">Hotel Budget Tier</dt>
+                  <dt className="text-[11px] text-stone-500">Hotel Budget Tier ({currency})</dt>
                   <dd className="font-mono-tabular font-medium text-[#18181B] mt-0.5">
-                    {budgetTierMeta ? `${budgetTierMeta.display} (${budgetTierMeta.tierName})` : `$${activeTrip.form.budget}`}
+                    {budgetTierMeta
+                      ? `${formatTierDisplay(
+                          budgetTierMeta.value,
+                          currency,
+                          exchangeRates
+                        )} (${budgetTierMeta.tierName})`
+                      : formatRawBudgetValue(activeTrip.form.budget, currency, exchangeRates)}
                   </dd>
                 </div>
                 <div>

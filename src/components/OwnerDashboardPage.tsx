@@ -50,6 +50,12 @@ import {
   OperationType,
   OWNER_ADMIN_EMAIL,
 } from '../firebase';
+import {
+  DEFAULT_CAD_RATES,
+  formatRawBudgetValue,
+  formatTierDisplay,
+  type CurrencyCode,
+} from '../utils/currency';
 import { playSoftClick } from '../utils/sound';
 import { publishOwnerWorkspaceUpdate } from '../utils/submitForm';
 import {
@@ -90,6 +96,8 @@ interface FirestoreInquiryRecord {
 
 interface OwnerDashboardPageProps {
   soundEnabled: boolean;
+  currency?: CurrencyCode;
+  exchangeRates?: Record<CurrencyCode, number>;
   onBackHome: () => void;
 }
 
@@ -108,7 +116,12 @@ function escapeCsvCell(value: string): string {
   return `"${safe}"`;
 }
 
-export function OwnerDashboardPage({ soundEnabled, onBackHome }: OwnerDashboardPageProps) {
+export function OwnerDashboardPage({
+  soundEnabled,
+  currency = 'CAD',
+  exchangeRates = DEFAULT_CAD_RATES,
+  onBackHome,
+}: OwnerDashboardPageProps) {
   const [user, setUser] = useState<User | null>(auth.currentUser);
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [authLoading, setAuthLoading] = useState<boolean>(false);
@@ -485,7 +498,11 @@ export function OwnerDashboardPage({ soundEnabled, onBackHome }: OwnerDashboardP
       item.flightBooked === 'Yes'
         ? `Dates: ${formatShortDate(item.landDate)} -> ${formatShortDate(item.returnDate)}`
         : `Timing: ${item.travelMonth} · ${item.duration}`,
-      `Hotel Budget: ${budgetTier ? `${budgetTier.display}/night (${budgetTier.tierName})` : item.budget}`,
+      `Hotel Budget (${currency}): ${
+        budgetTier
+          ? `${formatTierDisplay(budgetTier.value, currency, exchangeRates)}/night (${budgetTier.tierName})`
+          : formatRawBudgetValue(item.budget, currency, exchangeRates)
+      }`,
       item.excitedFor ? `Excited For:\n${item.excitedFor}` : null,
       item.highlights ? `Highlights:\n${item.highlights}` : null,
       item.missed ? `Missed Last Time:\n${item.missed}` : null,
@@ -975,11 +992,13 @@ export function OwnerDashboardPage({ soundEnabled, onBackHome }: OwnerDashboardP
 
                       <div>
                         <div className="text-[11px] uppercase tracking-wider text-stone-500">
-                          Hotel Tier (Per Night)
+                          Hotel Tier (Per Night · {currency})
                         </div>
                         <div className="mt-1 font-medium text-[#18181B]">
                           <span className="font-mono-tabular">
-                            {budgetInfo ? budgetInfo.display : item.budget}
+                            {budgetInfo
+                              ? formatTierDisplay(budgetInfo.value, currency, exchangeRates)
+                              : formatRawBudgetValue(item.budget, currency, exchangeRates)}
                           </span>
                           {budgetInfo && (
                             <div className="text-xs text-[#1E3A8A] mt-0.5">

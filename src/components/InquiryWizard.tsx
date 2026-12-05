@@ -32,6 +32,12 @@ import {
   type TravelFormState,
   type YesNo,
 } from '../data/travelForm';
+import {
+  DEFAULT_CAD_RATES,
+  formatRawBudgetValue,
+  formatTierDisplay,
+  type CurrencyCode,
+} from '../utils/currency';
 import { playPassportStamp, playSoftClick } from '../utils/sound';
 import { submitTravelInquiry } from '../utils/submitForm';
 
@@ -41,6 +47,8 @@ interface InquiryWizardProps {
   soundEnabled: boolean;
   submittedRef: string | null;
   editingRequestId?: string | null;
+  currency?: CurrencyCode;
+  exchangeRates?: Record<CurrencyCode, number>;
   onChangeForm: (updater: (prev: TravelFormState) => TravelFormState) => void;
   onStepChange: (nextStep: number) => void;
   onSubmitted: (referenceCode: string) => void;
@@ -54,6 +62,8 @@ export function InquiryWizard({
   soundEnabled,
   submittedRef,
   editingRequestId,
+  currency = 'CAD',
+  exchangeRates = DEFAULT_CAD_RATES,
   onChangeForm,
   onStepChange,
   onSubmitted,
@@ -308,7 +318,7 @@ export function InquiryWizard({
           <div>
             <div className="text-xs text-stone-500">Hotel Budget</div>
             <div className="font-mono-tabular font-medium text-[#18181B] mt-1">
-              ${form.budget} / night
+              {formatRawBudgetValue(form.budget, currency, exchangeRates)} / night
             </div>
           </div>
         </div>
@@ -1042,6 +1052,8 @@ export function InquiryWizard({
 
                 <BudgetSelector
                   value={form.budget}
+                  currency={currency}
+                  exchangeRates={exchangeRates}
                   onSelect={(val) => {
                     setErrorMsg(null);
                     playSoftClick(soundEnabled);
@@ -1115,6 +1127,8 @@ export function InquiryWizard({
 
                 <BudgetSelector
                   value={form.budget}
+                  currency={currency}
+                  exchangeRates={exchangeRates}
                   onSelect={(val) => {
                     setErrorMsg(null);
                     playSoftClick(soundEnabled);
@@ -1132,6 +1146,8 @@ export function InquiryWizard({
                 </div>
                 <BudgetSelector
                   value={form.budget}
+                  currency={currency}
+                  exchangeRates={exchangeRates}
                   onSelect={(val) => {
                     setErrorMsg(null);
                     playSoftClick(soundEnabled);
@@ -1278,10 +1294,14 @@ export function InquiryWizard({
 
 function BudgetSelector({
   value,
+  currency,
+  exchangeRates,
   onSelect,
   isStandaloneHeading = false,
 }: {
   value: string;
+  currency: CurrencyCode;
+  exchangeRates: Record<CurrencyCode, number>;
   onSelect: (val: string) => void;
   isStandaloneHeading?: boolean;
 }) {
@@ -1300,7 +1320,7 @@ function BudgetSelector({
         )}
       </div>
       <p className="text-sm text-stone-600 mt-1">
-        Select your target nightly hotel range in USD · Required
+        Select your target nightly hotel range in {currency} · Required
       </p>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4">
@@ -1320,7 +1340,7 @@ function BudgetSelector({
               <div className="min-w-0">
                 <div className="flex items-baseline gap-2">
                   <span className="font-mono-tabular text-sm font-semibold text-[#18181B]">
-                    {tier.display}
+                    {formatTierDisplay(tier.value, currency, exchangeRates)}
                   </span>
                   <span className="text-xs font-medium text-[#1E3A8A]">{tier.tierName}</span>
                 </div>

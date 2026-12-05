@@ -1,6 +1,6 @@
 import { onAuthStateChanged, signInWithPopup, type User } from 'firebase/auth';
-import { ArrowRight, Volume2, VolumeX } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, ChevronDown, Volume2, VolumeX } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import heroLoungeImg from './assets/images/hero_concierge_lounge_1796195351619.jpg';
 import { AboutUsPage } from './components/AboutUsPage';
 import { BoardingPassPreview } from './components/BoardingPassPreview';
@@ -16,6 +16,16 @@ import {
 } from './data/requestHistory';
 import { INITIAL_FORM_STATE, type TravelFormState } from './data/travelForm';
 import { auth, googleProvider, OWNER_ADMIN_EMAIL } from './firebase';
+import {
+  DEFAULT_CAD_RATES,
+  detectCurrencyFromIpGeo,
+  detectInitialCurrencyFromLocale,
+  fetchLiveCadRates,
+  loadSavedCurrencyPreference,
+  saveCurrencyPreference,
+  SUPPORTED_CURRENCIES,
+  type CurrencyCode,
+} from './utils/currency';
 
 type AppPage = 'form' | 'about' | 'trips' | 'owner';
 
@@ -37,6 +47,12 @@ export default function App() {
   const [confettiKey, setConfettiKey] = useState<number>(0);
   const [requests, setRequests] = useState<SubmittedRequest[]>(() => loadSubmittedRequests());
   const [authUser, setAuthUser] = useState<User | null>(auth.currentUser);
+  const [currency, setCurrency] = useState<CurrencyCode>(
+    () => loadSavedCurrencyPreference() ?? detectInitialCurrencyFromLocale()
+  );
+  const [exchangeRates, setExchangeRates] =
+    useState<Record<CurrencyCode, number>>(DEFAULT_CAD_RATES);
+  const manualCurrencyRef = useRef<boolean>(Boolean(loadSavedCurrencyPreference()));
 
   const isAuthorizedOwner = Boolean(
     authUser &&
@@ -50,6 +66,29 @@ export default function App() {
     });
     return () => unsub();
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void detectCurrencyFromIpGeo().then((geoCurrency) => {
+      if (!cancelled && geoCurrency && !manualCurrencyRef.current) {
+        setCurrency(geoCurrency);
+      }
+    });
+    void fetchLiveCadRates().then((liveRates) => {
+      if (!cancelled && liveRates) {
+        setExchangeRates(liveRates);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleSelectCurrency = (next: CurrencyCode) => {
+    manualCurrencyRef.current = true;
+    setCurrency(next);
+    saveCurrencyPreference(next);
+  };
 
   useEffect(() => {
     saveSubmittedRequests(requests);
@@ -260,7 +299,7 @@ export default function App() {
             HKK Concierge Travel
           </a>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-stone-600">
+          <nav className="hidden md:flex items-center gap-4 lg:gap-6 text-sm font-medium text-stone-600">
             <a
               href="#inquiry-studio"
               onClick={(e) => {
@@ -327,14 +366,63 @@ export default function App() {
             )}
           </nav>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {/* Currency Switcher Tab */}
+            <div
+              role="group"
+              aria-label="Currency selector"
+              className="inline-flex items-center gap-0.5 p-0.5 bg-[#EDE9E0] border border-[#E4DFD5] rounded-lg"
+            >
+              {(['CAD', 'USD'] as CurrencyCode[]).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => handleSelectCurrency(code)}
+                  className={`hidden sm:inline-flex px-2 py-1 text-[11px] font-mono-tabular font-semibold rounded-md transition-colors whitespace-nowrap ${
+                    currency === code
+                      ? 'bg-white text-[#1E3A8A] shadow-sm'
+                      : 'text-stone-600 hover:text-[#18181B]'
+                  }`}
+                >
+                  {code}
+                </button>
+              ))}
+              {currency !== 'CAD' && currency !== 'USD' && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectCurrency(currency)}
+                  className="hidden sm:inline-flex px-2 py-1 text-[11px] font-mono-tabular font-semibold rounded-md bg-white text-[#1E3A8A] shadow-sm whitespace-nowrap"
+                >
+                  {currency}
+                </button>
+              )}
+              <div className="relative inline-flex items-center">
+                <span className="inline-flex items-center gap-1 px-1.5 py-1 text-[11px] font-mono-tabular font-semibold text-stone-700 sm:text-stone-600 pointer-events-none whitespace-nowrap">
+                  <span className="sm:hidden text-[#1E3A8A]">{currency}</span>
+                  <ChevronDown className="w-3 h-3" />
+                </span>
+                <select
+                  aria-label="Switch display currency"
+                  value={currency}
+                  onChange={(e) => handleSelectCurrency(e.target.value as CurrencyCode)}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                >
+                  {SUPPORTED_CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code} ({c.symbol}) — {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
             <a
               href="#inquiry-studio"
               onClick={(e) => {
                 e.preventDefault();
                 navigateToFormSection('#inquiry-studio');
               }}
-              className="px-4 py-2 text-xs sm:text-sm font-medium text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white bg-[#1E3A8A] hover:bg-[#172554] rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               Start Inquiry
             </a>
@@ -351,12 +439,16 @@ export default function App() {
         ) : page === 'owner' ? (
           <OwnerDashboardPage
             soundEnabled={soundEnabled}
+            currency={currency}
+            exchangeRates={exchangeRates}
             onBackHome={() => navigateToFormSection('#top')}
           />
         ) : page === 'trips' ? (
           <MyRequestsPage
             requests={requests}
             soundEnabled={soundEnabled}
+            currency={currency}
+            exchangeRates={exchangeRates}
             onUpdateRequest={handleUpdateRequest}
             onDeleteRequest={handleDeleteRequest}
             onLoadInWizard={handleLoadInWizard}
@@ -472,6 +564,8 @@ export default function App() {
                     soundEnabled={soundEnabled}
                     submittedRef={submittedRef}
                     editingRequestId={editingRequestId}
+                    currency={currency}
+                    exchangeRates={exchangeRates}
                     onChangeForm={setForm}
                     onStepChange={setStep}
                     onSubmitted={handleSubmitted}
@@ -485,6 +579,8 @@ export default function App() {
                     form={form}
                     progressRatio={progressRatio}
                     submittedRef={submittedRef}
+                    currency={currency}
+                    exchangeRates={exchangeRates}
                   />
                 </div>
               </div>

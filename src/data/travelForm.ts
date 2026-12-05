@@ -84,13 +84,13 @@ export interface BudgetTier {
 }
 
 export const BUDGET_TIERS: BudgetTier[] = [
-  { value: '100-150', display: '$100–$150', tierName: 'Smart Boutique', note: 'Clean, well-located indie stays' },
-  { value: '151-200', display: '$151–$200', tierName: 'Design Hideaway', note: 'Characterful neighborhood hotels' },
-  { value: '201-250', display: '$201–$250', tierName: 'Elevated Comfort', note: 'Polished boutique & lifestyle rooms' },
-  { value: '251-300', display: '$251–$300', tierName: 'Upper Upscale', note: 'Refined service & prime districts' },
-  { value: '300-400', display: '$300–$400', tierName: 'Signature Luxury', note: 'Curated 5-star & heritage properties' },
-  { value: '400-500', display: '$400–$500', tierName: 'Grand Concierge', note: 'Suite upgrades, spa & iconic views' },
-  { value: '500+', display: '$500+', tierName: 'Ultra-Bespoke', note: 'Palace hotels, villas & private retreats' },
+  { value: '100-150', display: 'CA$100–$150', tierName: 'Smart Boutique', note: 'Clean, well-located indie stays' },
+  { value: '151-200', display: 'CA$151–$200', tierName: 'Design Hideaway', note: 'Characterful neighborhood hotels' },
+  { value: '201-250', display: 'CA$201–$250', tierName: 'Elevated Comfort', note: 'Polished boutique & lifestyle rooms' },
+  { value: '251-300', display: 'CA$251–$300', tierName: 'Upper Upscale', note: 'Refined service & prime districts' },
+  { value: '300-400', display: 'CA$300–$400', tierName: 'Signature Luxury', note: 'Curated 5-star & heritage properties' },
+  { value: '400-500', display: 'CA$400–$500', tierName: 'Grand Concierge', note: 'Suite upgrades, spa & iconic views' },
+  { value: '500+', display: 'CA$500+', tierName: 'Ultra-Bespoke', note: 'Palace hotels, villas & private retreats' },
 ];
 
 export interface DestinationIdea {

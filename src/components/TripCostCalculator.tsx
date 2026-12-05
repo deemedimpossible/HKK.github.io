@@ -2,11 +2,22 @@ import { Calculator, Minus, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { SubmittedRequest } from '../data/requestHistory';
 import { BUDGET_TIERS, calculateNightCount } from '../data/travelForm';
+import {
+  DEFAULT_CAD_RATES,
+  formatCurrencyFromCad,
+  formatCurrencyValue,
+  formatRawBudgetValue,
+  formatTierDisplay,
+  roundNiceCurrencyAmount,
+  type CurrencyCode,
+} from '../utils/currency';
 import { playSoftClick } from '../utils/sound';
 
 interface TripCostCalculatorProps {
   requests: SubmittedRequest[];
   soundEnabled: boolean;
+  currency?: CurrencyCode;
+  exchangeRates?: Record<CurrencyCode, number>;
 }
 
 const DURATION_DEFAULT_NIGHTS: Record<string, number> = {
@@ -35,15 +46,12 @@ function inferNightsFromRequest(req: SubmittedRequest): number {
   return DURATION_DEFAULT_NIGHTS[req.form.duration] ?? 7;
 }
 
-function formatUsd(amount: number): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
-
-export function TripCostCalculator({ requests, soundEnabled }: TripCostCalculatorProps) {
+export function TripCostCalculator({
+  requests,
+  soundEnabled,
+  currency = 'CAD',
+  exchangeRates = DEFAULT_CAD_RATES,
+}: TripCostCalculatorProps) {
   const [selectedTripId, setSelectedTripId] = useState<string>(requests[0]?.id ?? '');
   const [budgetTier, setBudgetTier] = useState<string>(requests[0]?.form.budget || '251-300');
   const [nights, setNights] = useState<number>(
@@ -137,7 +145,8 @@ export function TripCostCalculator({ requests, soundEnabled }: TripCostCalculato
             >
               {requests.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.form.destination} ({r.referenceCode}) — ${r.form.budget}/night
+                  {r.form.destination} ({r.referenceCode}) —{' '}
+                  {formatRawBudgetValue(r.form.budget, currency, exchangeRates)}/night
                 </option>
               ))}
             </select>
@@ -153,7 +162,7 @@ export function TripCostCalculator({ requests, soundEnabled }: TripCostCalculato
               htmlFor="calc-budget-tier"
               className="block text-xs font-medium text-stone-700 mb-1.5"
             >
-              Hotel Budget Tier (per night)
+              Hotel Budget Tier (per night, {currency})
             </label>
             <select
               id="calc-budget-tier"
@@ -166,7 +175,7 @@ export function TripCostCalculator({ requests, soundEnabled }: TripCostCalculato
             >
               {BUDGET_TIERS.map((tier) => (
                 <option key={tier.value} value={tier.value}>
-                  {tier.display} / night — {tier.tierName}
+                  {formatTierDisplay(tier.value, currency, exchangeRates)} / night — {tier.tierName}
                 </option>
               ))}
             </select>
@@ -214,20 +223,38 @@ export function TripCostCalculator({ requests, soundEnabled }: TripCostCalculato
                 Daily Dining, Transit &amp; Activities (per person)
               </span>
               <span className="font-mono-tabular text-xs font-semibold text-[#1E3A8A]">
-                {formatUsd(dailyExtrasPerPerson)} / day
+                {formatCurrencyFromCad(dailyExtrasPerPerson, currency, exchangeRates)} / day
               </span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[
                 { label: 'Hotel Only', amount: 0 },
-                { label: 'Casual ($75)', amount: 75 },
-                { label: 'Balanced ($150)', amount: 150 },
-                { label: 'Fine Dining ($275)', amount: 275 },
+                {
+                  label: `Casual (${formatCurrencyValue(
+                    roundNiceCurrencyAmount(75, currency, exchangeRates),
+                    currency
+                  )})`,
+                  amount: 75,
+                },
+                {
+                  label: `Balanced (${formatCurrencyValue(
+                    roundNiceCurrencyAmount(150, currency, exchangeRates),
+                    currency
+                  )})`,
+                  amount: 150,
+                },
+                {
+                  label: `Fine Dining (${formatCurrencyValue(
+                    roundNiceCurrencyAmount(275, currency, exchangeRates),
+                    currency
+                  )})`,
+                  amount: 275,
+                },
               ].map((preset) => {
                 const active = dailyExtrasPerPerson === preset.amount;
                 return (
                   <button
-                    key={preset.label}
+                    key={preset.amount}
                     type="button"
                     onClick={() => {
                       playSoftClick(soundEnabled);
@@ -250,21 +277,25 @@ export function TripCostCalculator({ requests, soundEnabled }: TripCostCalculato
         {/* Live Estimate Output */}
         <div className="lg:col-span-5 bg-[#F7F5F0] border border-[#E4DFD5] rounded-xl p-5 sm:p-6">
           <div className="text-xs font-medium text-stone-500">
-            Estimated Total · {estimate.safeNights}{' '}
+            Estimated Total ({currency}) · {estimate.safeNights}{' '}
             {estimate.safeNights === 1 ? 'night' : 'nights'} · {estimate.safeRooms}{' '}
             {estimate.safeRooms === 1 ? 'room' : 'rooms'}
           </div>
 
           <div className="font-mono-tabular text-3xl sm:text-4xl font-semibold text-[#1E3A8A] mt-2">
             {estimate.totalMax !== null
-              ? `${formatUsd(estimate.totalMin)} – ${formatUsd(estimate.totalMax)}`
-              : `${formatUsd(estimate.totalMin)}+`}
+              ? `${formatCurrencyFromCad(
+                  estimate.totalMin,
+                  currency,
+                  exchangeRates
+                )} – ${formatCurrencyFromCad(estimate.totalMax, currency, exchangeRates)}`
+              : `${formatCurrencyFromCad(estimate.totalMin, currency, exchangeRates)}+`}
           </div>
 
           <div className="text-xs text-stone-600 mt-1.5">
             {tierMeta ? `${tierMeta.tierName} tier` : 'Custom tier'} · Approx.{' '}
             <span className="font-mono-tabular font-semibold text-[#18181B]">
-              {formatUsd(estimate.perPersonMid)}
+              {formatCurrencyFromCad(estimate.perPersonMid, currency, exchangeRates)}
               {estimate.totalMax === null ? '+' : ''}
             </span>{' '}
             per traveler
@@ -275,8 +306,12 @@ export function TripCostCalculator({ requests, soundEnabled }: TripCostCalculato
               <dt className="text-stone-600">Estimated Hotel Stay</dt>
               <dd className="font-mono-tabular font-medium text-[#18181B]">
                 {estimate.hotelMax !== null
-                  ? `${formatUsd(estimate.hotelMin)} – ${formatUsd(estimate.hotelMax)}`
-                  : `${formatUsd(estimate.hotelMin)}+`}
+                  ? `${formatCurrencyFromCad(
+                      estimate.hotelMin,
+                      currency,
+                      exchangeRates
+                    )} – ${formatCurrencyFromCad(estimate.hotelMax, currency, exchangeRates)}`
+                  : `${formatCurrencyFromCad(estimate.hotelMin, currency, exchangeRates)}+`}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-4">
@@ -285,13 +320,14 @@ export function TripCostCalculator({ requests, soundEnabled }: TripCostCalculato
                 {estimate.safeTravelers === 1 ? 'person' : 'people'})
               </dt>
               <dd className="font-mono-tabular font-medium text-[#18181B]">
-                {formatUsd(estimate.extrasTotal)}
+                {formatCurrencyFromCad(estimate.extrasTotal, currency, exchangeRates)}
               </dd>
             </div>
           </dl>
 
           <p className="text-[11px] text-stone-500 mt-4 leading-relaxed">
-            Preliminary hotel &amp; ground estimate in USD excluding airfare and seasonal taxes.
+            Preliminary hotel &amp; ground estimate in {currency} excluding airfare and seasonal
+            taxes.
           </p>
         </div>
       </div>

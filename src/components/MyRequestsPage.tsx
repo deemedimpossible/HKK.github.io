@@ -25,6 +25,12 @@ import {
   MONTHS,
   type TravelFormState,
 } from '../data/travelForm';
+import {
+  DEFAULT_CAD_RATES,
+  formatRawBudgetValue,
+  formatTierDisplay,
+  type CurrencyCode,
+} from '../utils/currency';
 import { playPassportStamp, playSoftClick } from '../utils/sound';
 import { submitTravelInquiry, syncTripWorkspaceToFirestore } from '../utils/submitForm';
 import { TripCostCalculator } from './TripCostCalculator';
@@ -33,6 +39,8 @@ import { TripPlannerSection } from './TripPlannerSection';
 interface MyRequestsPageProps {
   requests: SubmittedRequest[];
   soundEnabled: boolean;
+  currency?: CurrencyCode;
+  exchangeRates?: Record<CurrencyCode, number>;
   onUpdateRequest: (updated: SubmittedRequest) => void;
   onDeleteRequest: (id: string) => void;
   onLoadInWizard: (req: SubmittedRequest) => void;
@@ -150,6 +158,8 @@ function findMostRecentUpcomingTripId(requests: SubmittedRequest[]): string {
 export function MyRequestsPage({
   requests,
   soundEnabled,
+  currency = 'CAD',
+  exchangeRates = DEFAULT_CAD_RATES,
   onUpdateRequest,
   onDeleteRequest,
   onLoadInWizard,
@@ -376,7 +386,11 @@ export function MyRequestsPage({
       f.flightBooked === 'Yes' && f.flightNumber ? `Flight Number: ${f.flightNumber}` : null,
       `Destination: ${f.destination} (${deriveAirportCode(f.destination)})`,
       `Timeline: ${windowStr}`,
-      `Hotel Budget / Night: ${budgetObj ? `${budgetObj.display} (${budgetObj.tierName})` : f.budget}`,
+      `Hotel Budget / Night (${currency}): ${
+        budgetObj
+          ? `${formatTierDisplay(budgetObj.value, currency, exchangeRates)} (${budgetObj.tierName})`
+          : formatRawBudgetValue(f.budget, currency, exchangeRates)
+      }`,
       f.additionalInfo?.trim() ? `Additional Info / Concerns: ${f.additionalInfo.trim()}` : null,
       req.personalNote ? `Note: ${req.personalNote}` : null,
     ].filter(Boolean);
@@ -607,7 +621,9 @@ export function MyRequestsPage({
                       <div>
                         <dt className="text-xs text-stone-500">Hotel Budget / Night</dt>
                         <dd className="font-mono-tabular font-medium text-[#18181B] mt-1">
-                          {budgetObj ? `${budgetObj.display} · ${budgetObj.tierName}` : `$${f.budget}`}
+                          {budgetObj
+                            ? `${formatTierDisplay(budgetObj.value, currency, exchangeRates)} · ${budgetObj.tierName}`
+                            : formatRawBudgetValue(f.budget, currency, exchangeRates)}
                         </dd>
                       </div>
 
@@ -1052,7 +1068,7 @@ export function MyRequestsPage({
                           htmlFor={`edit-budget-${req.id}`}
                           className="block text-xs font-medium text-stone-700 mb-1"
                         >
-                          Hotel Budget / Night
+                          Hotel Budget / Night ({currency})
                         </label>
                         <select
                           id={`edit-budget-${req.id}`}
@@ -1067,7 +1083,7 @@ export function MyRequestsPage({
                           <option value="">Select nightly range...</option>
                           {BUDGET_TIERS.map((tier) => (
                             <option key={tier.value} value={tier.value}>
-                              {tier.display} — {tier.tierName}
+                              {formatTierDisplay(tier.value, currency, exchangeRates)} — {tier.tierName}
                             </option>
                           ))}
                         </select>
@@ -1177,6 +1193,8 @@ export function MyRequestsPage({
             requests={requests}
             selectedTripId={effectivePlannerTripId}
             soundEnabled={soundEnabled}
+            currency={currency}
+            exchangeRates={exchangeRates}
             onSelectTripId={(id) => {
               setHubDismissed(false);
               setSelectedPlannerTripId(id);
@@ -1220,7 +1238,12 @@ export function MyRequestsPage({
 
       {/* Trip Cost Estimator Underneath */}
       {requests.length > 0 && (
-        <TripCostCalculator requests={requests} soundEnabled={soundEnabled} />
+        <TripCostCalculator
+          requests={requests}
+          soundEnabled={soundEnabled}
+          currency={currency}
+          exchangeRates={exchangeRates}
+        />
       )}
     </motion.div>
   );

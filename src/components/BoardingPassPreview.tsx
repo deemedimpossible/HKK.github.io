@@ -10,22 +10,35 @@ import {
   type TravelFormState,
 } from '../data/travelForm';
 
+import {
+  DEFAULT_CAD_RATES,
+  formatTierDisplay,
+  type CurrencyCode,
+} from '../utils/currency';
+
 interface BoardingPassPreviewProps {
   form: TravelFormState;
   progressRatio: number;
   submittedRef: string | null;
+  currency?: CurrencyCode;
+  exchangeRates?: Record<CurrencyCode, number>;
 }
 
 export function BoardingPassPreview({
   form,
   progressRatio,
   submittedRef,
+  currency = 'CAD',
+  exchangeRates = DEFAULT_CAD_RATES,
 }: BoardingPassPreviewProps) {
   const [copied, setCopied] = useState(false);
 
   const destCode = deriveAirportCode(form.destination);
   const nights = calculateNightCount(form.landDate, form.returnDate);
   const budgetObj = BUDGET_TIERS.find((b) => b.value === form.budget);
+  const formattedBudget = budgetObj
+    ? formatTierDisplay(budgetObj.value, currency, exchangeRates)
+    : null;
 
   const timelineText = (() => {
     if (form.flightBooked === 'Yes') {
@@ -83,7 +96,9 @@ export function BoardingPassPreview({
         : null,
       `Destination: ${form.destination || 'Pending'} (${destCode})`,
       `Timeline: ${timelineText}`,
-      `Hotel Budget / Night: ${budgetObj ? `${budgetObj.display} (${budgetObj.tierName})` : 'Pending'}`,
+      `Hotel Budget / Night (${currency}): ${
+        budgetObj && formattedBudget ? `${formattedBudget} (${budgetObj.tierName})` : 'Pending'
+      }`,
     ];
 
     if (form.flightBooked === 'Yes') {
@@ -236,7 +251,7 @@ export function BoardingPassPreview({
           <div>
             <dt className="text-[11px] uppercase tracking-wider text-stone-500">Hotel / Night</dt>
             <dd className="font-mono-tabular font-medium text-[#18181B] mt-0.5">
-              {budgetObj ? budgetObj.display : '—'}
+              {formattedBudget ?? '—'}
             </dd>
           </div>
 
@@ -321,8 +336,8 @@ export function BoardingPassPreview({
               title={
                 submittedRef
                   ? 'HKK ISSUED'
-                  : budgetObj
-                    ? budgetObj.display
+                  : formattedBudget
+                    ? formattedBudget
                     : 'HOTEL TIER'
               }
               subtitle={submittedRef ? 'DISPATCHED' : 'STEP 04'}

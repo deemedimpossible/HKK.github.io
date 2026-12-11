@@ -1,7 +1,6 @@
 import { onAuthStateChanged, signInWithPopup, type User } from 'firebase/auth';
 import { ArrowRight, ChevronDown, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import heroLoungeImg from './assets/images/hero_concierge_lounge_1796195351619.jpg';
 import { AboutUsPage } from './components/AboutUsPage';
 import { BoardingPassPreview } from './components/BoardingPassPreview';
 import { ConfettiCanvas } from './components/ConfettiCanvas';
@@ -29,6 +28,39 @@ import {
 
 type AppPage = 'form' | 'about' | 'trips' | 'owner';
 
+const HERO_PHOTOS = [
+  {
+    src: '/assets/aistudio/IMG_6669_8db3e628.jpg',
+    alt: 'Historic temple rooftops, crimson three-story pagoda, and cascading mountain waterfall nestled in lush forest',
+    objectClass: 'object-[50%_55%]',
+  },
+  {
+    src: '/assets/aistudio/20240529_051845_6b92a013.jpg',
+    alt: 'Golden sunrise over coastal hills and flowering shrubs along a scenic overlook',
+    objectClass: 'object-center',
+  },
+  {
+    src: '/assets/aistudio/IMG_6916_decc9ec3.jpg',
+    alt: 'Bow of a wooden boat cruising through an emerald river gorge toward forested mountain peaks',
+    objectClass: 'object-[50%_60%]',
+  },
+  {
+    src: '/assets/aistudio/20261021_161109_e14f7ee0.jpg',
+    alt: 'Wooden rowboats gliding along emerald river waters beside a canyon waterfall',
+    objectClass: 'object-center',
+  },
+  {
+    src: '/assets/aistudio/20261022_131504_5b2331fd.jpg',
+    alt: 'Morning coffee and toast overlooking a tranquil mountain lake and autumn trees',
+    objectClass: 'object-[50%_60%]',
+  },
+  {
+    src: '/assets/aistudio/20261022_155046_70a09a51.jpg',
+    alt: 'Expansive green mountain valley overlook beneath clear morning skies',
+    objectClass: 'object-center',
+  },
+] as const;
+
 function resolvePageFromHash(): AppPage {
   if (typeof window === 'undefined') return 'form';
   if (window.location.hash === '#about') return 'about';
@@ -53,6 +85,14 @@ export default function App() {
   const [exchangeRates, setExchangeRates] =
     useState<Record<CurrencyCode, number>>(DEFAULT_CAD_RATES);
   const manualCurrencyRef = useRef<boolean>(Boolean(loadSavedCurrencyPreference()));
+  const [heroSlideIdx, setHeroSlideIdx] = useState<number>(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setHeroSlideIdx((prev) => (prev + 1) % HERO_PHOTOS.length);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const isAuthorizedOwner = Boolean(
     authUser &&
@@ -523,13 +563,34 @@ export default function App() {
                 </div>
 
                 <div className="lg:col-span-6">
-                  <div className="h-full min-h-[240px] lg:min-h-[320px] rounded-2xl overflow-hidden border border-[#E4DFD5] bg-stone-200 relative">
-                    <img
-                      src={heroLoungeImg}
-                      alt="HKK Concierge Travel desk with leather passport holder, brass compass, linen stationery, and luggage tag"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full lg:h-full object-cover"
-                    />
+                  <div className="h-full min-h-[260px] lg:min-h-[340px] rounded-2xl overflow-hidden border border-[#E4DFD5] bg-stone-200 relative">
+                    {HERO_PHOTOS.map((slide, idx) => (
+                      <img
+                        key={slide.src}
+                        src={slide.src}
+                        alt={slide.alt}
+                        referrerPolicy="no-referrer"
+                        className={`absolute inset-0 w-full h-full object-cover ${slide.objectClass} transition-opacity duration-700 ${
+                          idx === heroSlideIdx ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                        }`}
+                      />
+                    ))}
+                    <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/45 via-black/10 to-transparent pointer-events-none" />
+                    <div className="absolute right-4 bottom-3.5 flex items-center gap-1.5" aria-label="Photo gallery controls">
+                      {HERO_PHOTOS.map((slide, idx) => (
+                        <button
+                          key={slide.src}
+                          type="button"
+                          onClick={() => setHeroSlideIdx(idx)}
+                          aria-label={`Show photo ${idx + 1}`}
+                          className={`h-1.5 rounded-full transition-all ${
+                            idx === heroSlideIdx
+                              ? 'w-5 bg-white'
+                              : 'w-1.5 bg-white/60 hover:bg-white/90'
+                          }`}
+                        />
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -594,12 +655,12 @@ export default function App() {
                     Why Trust Us?
                   </div>
                   <h2 className="font-display text-2xl font-medium text-[#18181B] mt-1.5">
-                    150 combined vacation days in Japan, engaged in Kyushu, and heading back in
+                    150+ combined vacation days in Japan, engaged in Kyushu, and heading back in
                     January 2027.
                   </h2>
                   <p className="text-sm text-stone-600 mt-2 leading-relaxed">
-                    Our recommendations aren&apos;t pulled from a brochure; they are built on
-                    extensive, real-world experience; including over 150 days spent navigating the
+                    We are young working professionals that spend our PTO exploring the world! Fill out our form so we can learn more about your travel goals and we will work hard on building you your dream vacation.
+                    Our itinerary is built on extensive, real-world experience; including over 150 days spent navigating the
                     nuances of Japan, comprehensive travel across nearly all of Europe, and
                     firsthand journeys spanning Hong Kong, South Korea, China, New Zealand, North and
                     South America (Canada, the US, Mexico, and Peru), the Middle East and North

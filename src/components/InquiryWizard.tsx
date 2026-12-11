@@ -16,8 +16,6 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import cardNewDestinationImg from '../assets/images/card_new_destination_1796195352116.jpg';
-import cardReturnVoyageImg from '../assets/images/card_return_voyage_1796195352383.jpg';
 import {
   AIRPORT_DIRECTORY,
   BUDGET_TIERS,
@@ -452,24 +450,58 @@ export function InquiryWizard({
                         : 'border-[#E4DFD5] hover:border-stone-400 bg-white'
                     }`}
                   >
-                    <div className="aspect-[4/3] w-full bg-stone-100 relative overflow-hidden">
-                      <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-stone-100 to-stone-200 text-stone-400">
-                        <Plane className="w-8 h-8" />
+                    <div className="p-4 sm:p-5 bg-[#F7F5F0] border-b border-[#E4DFD5]" aria-hidden="true">
+                      <div className="rounded-xl bg-white border border-[#E4DFD5] shadow-[0_1px_2px_rgba(24,24,27,0.04)] px-5 py-5 relative group-hover:-translate-y-0.5 transition-transform duration-300">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="font-mono-tabular text-xl sm:text-2xl font-semibold text-[#18181B] tracking-tight">
+                            HOME
+                          </span>
+
+                          <div className="flex-1 px-1">
+                            <svg viewBox="0 0 120 34" className="w-full h-8 overflow-visible">
+                              <path
+                                d="M 6 24 Q 60 -2 114 24"
+                                fill="none"
+                                stroke="#1E3A8A"
+                                strokeWidth="2"
+                              />
+                              <g transform="translate(60, 11)">
+                                <circle
+                                  r="11"
+                                  fill="#EFF6FF"
+                                  stroke="#1E3A8A"
+                                  strokeWidth="1.4"
+                                />
+                                <Plane
+                                  className="text-[#1E3A8A]"
+                                  x={-6}
+                                  y={-6}
+                                  width={12}
+                                  height={12}
+                                />
+                              </g>
+                            </svg>
+                          </div>
+
+                          <span className="font-mono-tabular text-xl sm:text-2xl font-semibold text-[#1E3A8A] tracking-tight">
+                            DEST
+                          </span>
+                        </div>
+
+                        <div className="mt-4 pt-3.5 border-t border-dashed border-[#D6CFC2] flex items-center justify-center">
+                          <span className="px-3 py-1 rounded border-2 border-dashed border-[#1E3A8A]/70 bg-[#EFF6FF]/70 text-[#1E3A8A] font-mono-tabular text-xs font-semibold tracking-wider uppercase -rotate-1">
+                            Flight Logged
+                          </span>
+                        </div>
                       </div>
-                      <img
-                        src={cardReturnVoyageImg}
-                        alt="Open passport with stamps and espresso beside travel notes"
-                        referrerPolicy="no-referrer"
-                        className="relative z-10 w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
-                      />
                     </div>
-                    <div className="p-4">
+                    <div className="p-5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-base font-semibold text-[#18181B]">
+                        <span className="text-lg font-semibold text-[#18181B]">
                           Yes, flight is booked
                         </span>
                         <span
-                          className={`w-5 h-5 rounded-full border flex items-center justify-center ${
+                          className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
                             form.flightBooked === 'Yes'
                               ? 'bg-[#1E3A8A] border-[#1E3A8A] text-white'
                               : 'border-stone-300'
@@ -478,7 +510,7 @@ export function InquiryWizard({
                           {form.flightBooked === 'Yes' && <Check className="w-3 h-3" />}
                         </span>
                       </div>
-                      <p className="text-xs text-stone-600 mt-1 leading-relaxed">
+                      <p className="text-sm text-stone-600 mt-1.5 leading-relaxed">
                         Share your landing dates and whether this is your first visit or a return
                         trip.
                       </p>
@@ -494,24 +526,59 @@ export function InquiryWizard({
                         : 'border-[#E4DFD5] hover:border-stone-400 bg-white'
                     }`}
                   >
-                    <div className="aspect-[4/3] w-full bg-stone-100 relative overflow-hidden">
-                      <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-stone-100 to-stone-200 text-stone-400">
-                        <Compass className="w-8 h-8" />
+                    <div className="p-4 sm:p-5 bg-[#F7F5F0] border-b border-[#E4DFD5]" aria-hidden="true">
+                      <div className="rounded-xl bg-white border border-[#E4DFD5] shadow-[0_1px_2px_rgba(24,24,27,0.04)] px-5 py-5 relative group-hover:-translate-y-0.5 transition-transform duration-300">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="font-mono-tabular text-xl sm:text-2xl font-semibold text-stone-500 tracking-tight">
+                            PLAN
+                          </span>
+
+                          <div className="flex-1 px-1">
+                            <svg viewBox="0 0 120 34" className="w-full h-8 overflow-visible">
+                              <path
+                                d="M 6 24 Q 60 -2 114 24"
+                                fill="none"
+                                stroke="#D6CFC2"
+                                strokeWidth="2"
+                                strokeDasharray="4 4"
+                              />
+                              <g transform="translate(60, 11)">
+                                <circle
+                                  r="11"
+                                  fill="#F7F5F0"
+                                  stroke="#78716C"
+                                  strokeWidth="1.4"
+                                />
+                                <Compass
+                                  className="text-stone-600"
+                                  x={-6}
+                                  y={-6}
+                                  width={12}
+                                  height={12}
+                                />
+                              </g>
+                            </svg>
+                          </div>
+
+                          <span className="font-mono-tabular text-xl sm:text-2xl font-semibold text-stone-400 tracking-tight">
+                            TBD
+                          </span>
+                        </div>
+
+                        <div className="mt-4 pt-3.5 border-t border-dashed border-[#D6CFC2] flex items-center justify-center">
+                          <span className="px-3 py-1 rounded border-2 border-dashed border-stone-400/80 bg-[#F7F5F0] text-stone-700 font-mono-tabular text-xs font-semibold tracking-wider uppercase rotate-1">
+                            Open Horizon
+                          </span>
+                        </div>
                       </div>
-                      <img
-                        src={cardNewDestinationImg}
-                        alt="Folded coastal map, film camera, and blank linen travel journal"
-                        referrerPolicy="no-referrer"
-                        className="relative z-10 w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
-                      />
                     </div>
-                    <div className="p-4">
+                    <div className="p-5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-base font-semibold text-[#18181B]">
+                        <span className="text-lg font-semibold text-[#18181B]">
                           No flight booked yet
                         </span>
                         <span
-                          className={`w-5 h-5 rounded-full border flex items-center justify-center ${
+                          className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
                             form.flightBooked === 'No'
                               ? 'bg-[#1E3A8A] border-[#1E3A8A] text-white'
                               : 'border-stone-300'
@@ -520,7 +587,7 @@ export function InquiryWizard({
                           {form.flightBooked === 'No' && <Check className="w-3 h-3" />}
                         </span>
                       </div>
-                      <p className="text-xs text-stone-600 mt-1 leading-relaxed">
+                      <p className="text-sm text-stone-600 mt-1.5 leading-relaxed">
                         Tell us where you want to go, your ideal month, trip length, and hotel tier.
                       </p>
                     </div>

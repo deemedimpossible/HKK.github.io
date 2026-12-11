@@ -440,62 +440,46 @@ export function InquiryWizard({
                   hand or you are starting from a blank map.
                 </p>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6 items-stretch">
                   <button
                     type="button"
                     onClick={() => handleSelectFlight('Yes')}
-                    className={`group text-left rounded-xl border overflow-hidden transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] ${
+                    className={`group w-full flex flex-col text-left rounded-xl border overflow-hidden transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] ${
                       form.flightBooked === 'Yes'
                         ? 'border-[#1E3A8A] ring-2 ring-[#1E3A8A]/20 bg-[#EFF6FF]/40'
                         : 'border-[#E4DFD5] hover:border-stone-400 bg-white'
                     }`}
                   >
-                    <div className="p-4 sm:p-5 bg-[#F7F5F0] border-b border-[#E4DFD5]" aria-hidden="true">
-                      <div className="rounded-xl bg-white border border-[#E4DFD5] shadow-[0_1px_2px_rgba(24,24,27,0.04)] px-5 py-5 relative group-hover:-translate-y-0.5 transition-transform duration-300">
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="font-mono-tabular text-xl sm:text-2xl font-semibold text-[#18181B] tracking-tight">
+                    <div
+                      className="w-full p-4 sm:p-5 bg-[#F7F5F0] border-b border-[#E4DFD5]"
+                      aria-hidden="true"
+                    >
+                      <div className="w-full rounded-xl bg-white border border-[#E4DFD5] shadow-[0_1px_2px_rgba(24,24,27,0.04)] px-5 py-5 group-hover:-translate-y-0.5 transition-transform duration-300">
+                        <div className="flex items-center justify-between gap-3 w-full">
+                          <span className="font-mono-tabular text-xl sm:text-2xl font-semibold text-[#18181B] tracking-tight shrink-0">
                             HOME
                           </span>
 
-                          <div className="flex-1 px-1">
-                            <svg viewBox="0 0 120 34" className="w-full h-8 overflow-visible">
-                              <path
-                                d="M 6 24 Q 60 -2 114 24"
-                                fill="none"
-                                stroke="#1E3A8A"
-                                strokeWidth="2"
-                              />
-                              <g transform="translate(60, 11)">
-                                <circle
-                                  r="11"
-                                  fill="#EFF6FF"
-                                  stroke="#1E3A8A"
-                                  strokeWidth="1.4"
-                                />
-                                <Plane
-                                  className="text-[#1E3A8A]"
-                                  x={-6}
-                                  y={-6}
-                                  width={12}
-                                  height={12}
-                                />
-                              </g>
-                            </svg>
+                          <div className="flex-1 min-w-[44px] relative flex items-center justify-center h-9">
+                            <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t-2 border-[#1E3A8A]/35" />
+                            <div className="relative z-10 w-9 h-9 rounded-full bg-[#EFF6FF] border border-[#1E3A8A] flex items-center justify-center">
+                              <Plane className="w-4 h-4 text-[#1E3A8A]" />
+                            </div>
                           </div>
 
-                          <span className="font-mono-tabular text-xl sm:text-2xl font-semibold text-[#1E3A8A] tracking-tight">
+                          <span className="font-mono-tabular text-xl sm:text-2xl font-semibold text-[#1E3A8A] tracking-tight shrink-0">
                             DEST
                           </span>
                         </div>
 
                         <div className="mt-4 pt-3.5 border-t border-dashed border-[#D6CFC2] flex items-center justify-center">
-                          <span className="px-3 py-1 rounded border-2 border-dashed border-[#1E3A8A]/70 bg-[#EFF6FF]/70 text-[#1E3A8A] font-mono-tabular text-xs font-semibold tracking-wider uppercase -rotate-1">
+                          <span className="inline-block px-3 py-1 rounded border-2 border-dashed border-[#1E3A8A]/70 bg-[#EFF6FF]/70 text-[#1E3A8A] font-mono-tabular text-xs font-semibold tracking-wider uppercase -rotate-1">
                             Flight Logged
                           </span>
                         </div>
                       </div>
                     </div>
-                    <div className="p-5">
+                    <div className="w-full p-5 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-lg font-semibold text-[#18181B]">
                           Yes, flight is booked
@@ -520,59 +504,42 @@ export function InquiryWizard({
                   <button
                     type="button"
                     onClick={() => handleSelectFlight('No')}
-                    className={`group text-left rounded-xl border overflow-hidden transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] ${
+                    className={`group w-full flex flex-col text-left rounded-xl border overflow-hidden transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] ${
                       form.flightBooked === 'No'
                         ? 'border-[#1E3A8A] ring-2 ring-[#1E3A8A]/20 bg-[#EFF6FF]/40'
                         : 'border-[#E4DFD5] hover:border-stone-400 bg-white'
                     }`}
                   >
-                    <div className="p-4 sm:p-5 bg-[#F7F5F0] border-b border-[#E4DFD5]" aria-hidden="true">
-                      <div className="rounded-xl bg-white border border-[#E4DFD5] shadow-[0_1px_2px_rgba(24,24,27,0.04)] px-5 py-5 relative group-hover:-translate-y-0.5 transition-transform duration-300">
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="font-mono-tabular text-xl sm:text-2xl font-semibold text-stone-500 tracking-tight">
+                    <div
+                      className="w-full p-4 sm:p-5 bg-[#F7F5F0] border-b border-[#E4DFD5]"
+                      aria-hidden="true"
+                    >
+                      <div className="w-full rounded-xl bg-white border border-[#E4DFD5] shadow-[0_1px_2px_rgba(24,24,27,0.04)] px-5 py-5 group-hover:-translate-y-0.5 transition-transform duration-300">
+                        <div className="flex items-center justify-between gap-3 w-full">
+                          <span className="font-mono-tabular text-xl sm:text-2xl font-semibold text-stone-500 tracking-tight shrink-0">
                             PLAN
                           </span>
 
-                          <div className="flex-1 px-1">
-                            <svg viewBox="0 0 120 34" className="w-full h-8 overflow-visible">
-                              <path
-                                d="M 6 24 Q 60 -2 114 24"
-                                fill="none"
-                                stroke="#D6CFC2"
-                                strokeWidth="2"
-                                strokeDasharray="4 4"
-                              />
-                              <g transform="translate(60, 11)">
-                                <circle
-                                  r="11"
-                                  fill="#F7F5F0"
-                                  stroke="#78716C"
-                                  strokeWidth="1.4"
-                                />
-                                <Compass
-                                  className="text-stone-600"
-                                  x={-6}
-                                  y={-6}
-                                  width={12}
-                                  height={12}
-                                />
-                              </g>
-                            </svg>
+                          <div className="flex-1 min-w-[44px] relative flex items-center justify-center h-9">
+                            <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t-2 border-dashed border-[#D6CFC2]" />
+                            <div className="relative z-10 w-9 h-9 rounded-full bg-[#F7F5F0] border border-stone-400 flex items-center justify-center">
+                              <Compass className="w-4 h-4 text-stone-600" />
+                            </div>
                           </div>
 
-                          <span className="font-mono-tabular text-xl sm:text-2xl font-semibold text-stone-400 tracking-tight">
+                          <span className="font-mono-tabular text-xl sm:text-2xl font-semibold text-stone-400 tracking-tight shrink-0">
                             TBD
                           </span>
                         </div>
 
                         <div className="mt-4 pt-3.5 border-t border-dashed border-[#D6CFC2] flex items-center justify-center">
-                          <span className="px-3 py-1 rounded border-2 border-dashed border-stone-400/80 bg-[#F7F5F0] text-stone-700 font-mono-tabular text-xs font-semibold tracking-wider uppercase rotate-1">
+                          <span className="inline-block px-3 py-1 rounded border-2 border-dashed border-stone-400/80 bg-[#F7F5F0] text-stone-700 font-mono-tabular text-xs font-semibold tracking-wider uppercase rotate-1">
                             Open Horizon
                           </span>
                         </div>
                       </div>
                     </div>
-                    <div className="p-5">
+                    <div className="w-full p-5 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-lg font-semibold text-[#18181B]">
                           No flight booked yet

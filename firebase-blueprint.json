@@ -332,6 +332,44 @@
         "checklist",
         "updatedAt"
       ]
+    },
+    "SiteStats": {
+      "title": "SiteStats",
+      "description": "Non-PII storefront milestones document (keyed at public) manually managed exclusively by the owner.",
+      "type": "object",
+      "properties": {
+        "customersAssisted": {
+          "type": "integer",
+          "description": "Manually set count of satisfied customers (0 to 1000000)."
+        },
+        "milesFlown": {
+          "type": "integer",
+          "description": "Manually set total miles flown across concierge trips (0 to 100000000)."
+        },
+        "hotelNightsBooked": {
+          "type": "integer",
+          "description": "Manually set total hotel nights booked (0 to 100000000)."
+        },
+        "lastInquiryId": {
+          "type": "string",
+          "description": "Sync tag ('owner_sync').",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when public stats were last updated."
+        }
+      },
+      "required": [
+        "customersAssisted",
+        "milesFlown",
+        "hotelNightsBooked",
+        "lastInquiryId",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -352,6 +390,12 @@
         "$ref": "#/entities/ConciergeCalendarUpdate"
       },
       "description": "Non-PII split document published exclusively by kevin.kwok24@gmail.com so travelers with the matching referenceCode receive concierge calendar edits and comments."
+    },
+    "/site_stats/{statId}": {
+      "schema": {
+        "$ref": "#/entities/SiteStats"
+      },
+      "description": "Non-PII public stats document (/site_stats/public) readable by visitors and manually created, updated, or deleted exclusively by kevin.kwok24@gmail.com."
     }
   }
 }

@@ -57,7 +57,12 @@ import {
   type CurrencyCode,
 } from '../utils/currency';
 import { playSoftClick } from '../utils/sound';
-import { publishOwnerWorkspaceUpdate } from '../utils/submitForm';
+import {
+  fetchPublicSiteStats,
+  publishOwnerWorkspaceUpdate,
+  saveOwnerSiteStats,
+  type PublicSiteStats,
+} from '../utils/submitForm';
 import {
   OwnerCustomerWorkspaceView,
   type OwnerSchedulePatch,
@@ -98,6 +103,7 @@ interface OwnerDashboardPageProps {
   soundEnabled: boolean;
   currency?: CurrencyCode;
   exchangeRates?: Record<CurrencyCode, number>;
+  onSiteStatsChange?: (stats: PublicSiteStats) => void;
   onBackHome: () => void;
 }
 
@@ -120,6 +126,7 @@ export function OwnerDashboardPage({
   soundEnabled,
   currency = 'CAD',
   exchangeRates = DEFAULT_CAD_RATES,
+  onSiteStatsChange,
   onBackHome,
 }: OwnerDashboardPageProps) {
   const [user, setUser] = useState<User | null>(auth.currentUser);
@@ -142,6 +149,11 @@ export function OwnerDashboardPage({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+  const [savedSiteStats, setSavedSiteStats] = useState<PublicSiteStats | null>(null);
+  const [milesFlownDraft, setMilesFlownDraft] = useState<string>('');
+  const [hotelNightsDraft, setHotelNightsDraft] = useState<string>('');
+  const [satisfiedCustomersDraft, setSatisfiedCustomersDraft] = useState<string>('');
+  const [savingStats, setSavingStats] = useState<boolean>(false);
   const [firestoreAsyncError, setFirestoreAsyncError] = useState<Error | null>(null);
 
   if (firestoreAsyncError) {
@@ -329,6 +341,72 @@ export function OwnerDashboardPage({
       unsubWorkspaces();
     };
   }, [authReady, isAuthorizedOwner]);
+
+  useEffect(() => {
+    if (!authReady || !isAuthorizedOwner) {
+      return;
+    }
+    let cancelled = false;
+    void fetchPublicSiteStats()
+      .then((existingStats) => {
+        if (cancelled || !existingStats) return;
+        setSavedSiteStats(existingStats);
+        setMilesFlownDraft(
+          existingStats.milesFlown !== null ? String(existingStats.milesFlown) : ''
+        );
+        setHotelNightsDraft(
+          existingStats.hotelNightsBooked !== null ? String(existingStats.hotelNightsBooked) : ''
+        );
+        setSatisfiedCustomersDraft(
+          existingStats.customersAssisted !== null ? String(existingStats.customersAssisted) : ''
+        );
+        onSiteStatsChange?.(existingStats);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setFirestoreAsyncError(error instanceof Error ? error : new Error(String(error)));
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, isAuthorizedOwner, onSiteStatsChange]);
+
+  const handleSaveSiteStats = async () => {
+    const miles = Number(milesFlownDraft || 0);
+    const nights = Number(hotelNightsDraft || 0);
+    const customers = Number(satisfiedCustomersDraft || 0);
+    if (
+      !Number.isFinite(miles) ||
+      miles < 0 ||
+      !Number.isFinite(nights) ||
+      nights < 0 ||
+      !Number.isFinite(customers) ||
+      customers < 0
+    ) {
+      return;
+    }
+    setSavingStats(true);
+    playSoftClick(soundEnabled);
+    try {
+      const saved = await saveOwnerSiteStats({
+        milesFlown: miles,
+        hotelNightsBooked: nights,
+        customersAssisted: customers,
+      });
+      setSavedSiteStats(saved);
+      setMilesFlownDraft(String(saved.milesFlown ?? 0));
+      setHotelNightsDraft(String(saved.hotelNightsBooked ?? 0));
+      setSatisfiedCustomersDraft(String(saved.customersAssisted ?? 0));
+      onSiteStatsChange?.(saved);
+      setBannerMsg('Updated storefront milestones.');
+    } catch (error) {
+      setFirestoreAsyncError(error instanceof Error ? error : new Error(String(error)));
+    } finally {
+      setSavingStats(false);
+    }
+  };
 
   const handleSignIn = async () => {
     setAuthError(null);
@@ -748,6 +826,80 @@ export function OwnerDashboardPage({
               <div className="font-mono-tabular text-2xl font-semibold text-[#0F766E] mt-1">
                 {counts.activeCount}
               </div>
+            </div>
+          </div>
+
+          {/* Storefront Milestones Manual Editor (Owner Only) */}
+          <div className="mt-4 bg-white border border-[#E4DFD5] rounded-2xl p-5 shadow-sm">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+              <div>
+                <div className="text-xs font-medium text-[#1E3A8A]">
+                  Storefront Milestones · Manual Entry Only
+                </div>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  Shown under the Boarding Pass on the home page. Only editable when signed in as{' '}
+                  {OWNER_ADMIN_EMAIL}.
+                </p>
+              </div>
+              {savedSiteStats && (
+                <span className="font-mono-tabular text-[11px] text-stone-500 shrink-0">
+                  Live on site
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3 items-end">
+              <div>
+                <label className="block text-xs font-medium text-stone-600 mb-1">
+                  Miles Flown
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100000000}
+                  value={milesFlownDraft}
+                  onChange={(e) => setMilesFlownDraft(e.target.value)}
+                  placeholder="0"
+                  className="w-full px-3 py-2 font-mono-tabular text-sm font-semibold text-[#18181B] bg-[#F7F5F0] border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A] focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-stone-600 mb-1">
+                  Hotel Nights Booked
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100000000}
+                  value={hotelNightsDraft}
+                  onChange={(e) => setHotelNightsDraft(e.target.value)}
+                  placeholder="0"
+                  className="w-full px-3 py-2 font-mono-tabular text-sm font-semibold text-[#18181B] bg-[#F7F5F0] border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A] focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-stone-600 mb-1">
+                  Satisfied Customers
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={1000000}
+                  value={satisfiedCustomersDraft}
+                  onChange={(e) => setSatisfiedCustomersDraft(e.target.value)}
+                  placeholder="0"
+                  className="w-full px-3 py-2 font-mono-tabular text-sm font-semibold text-[#18181B] bg-[#F7F5F0] border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A] focus:bg-white"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={savingStats}
+                onClick={handleSaveSiteStats}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
+              >
+                <Save className="w-4 h-4" />
+                {savingStats ? 'Saving...' : 'Save Milestones'}
+              </button>
             </div>
           </div>
 

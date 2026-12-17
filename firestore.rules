@@ -326,5 +326,59 @@ service cloud.firestore {
 
       allow delete: if isValidId(referenceCode) && isOwnerAdmin();
     }
+
+    function isValidSiteStats(data) {
+      return data.keys().hasAll([
+          'customersAssisted',
+          'milesFlown',
+          'hotelNightsBooked',
+          'lastInquiryId',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'customersAssisted',
+          'milesFlown',
+          'hotelNightsBooked',
+          'lastInquiryId',
+          'updatedAt'
+        ])
+        && data.customersAssisted is int
+        && data.customersAssisted >= 0
+        && data.customersAssisted <= 1000000
+        && data.milesFlown is int
+        && data.milesFlown >= 0
+        && data.milesFlown <= 100000000
+        && data.hotelNightsBooked is int
+        && data.hotelNightsBooked >= 0
+        && data.hotelNightsBooked <= 100000000
+        && isValidId(data.lastInquiryId)
+        && data.updatedAt is timestamp;
+    }
+
+    match /site_stats/{statId} {
+      allow get: if isValidId(statId) && statId == 'public';
+      allow list: if false;
+
+      allow create: if isValidId(statId)
+        && statId == 'public'
+        && isOwnerAdmin()
+        && isValidSiteStats(incoming())
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(statId)
+        && statId == 'public'
+        && isOwnerAdmin()
+        && isValidSiteStats(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'customersAssisted',
+          'milesFlown',
+          'hotelNightsBooked',
+          'lastInquiryId',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(statId) && statId == 'public' && isOwnerAdmin();
+    }
   }
 }

@@ -1,5 +1,17 @@
 import { onAuthStateChanged, signInWithPopup, type User } from 'firebase/auth';
-import { ArrowRight, ChevronDown, Volume2, VolumeX } from 'lucide-react';
+import {
+  ArrowRight,
+  Building2,
+  Check,
+  ChevronDown,
+  Pencil,
+  Plane,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AboutUsPage } from './components/AboutUsPage';
 import { BoardingPassPreview } from './components/BoardingPassPreview';
@@ -25,6 +37,11 @@ import {
   SUPPORTED_CURRENCIES,
   type CurrencyCode,
 } from './utils/currency';
+import {
+  fetchPublicSiteStats,
+  saveOwnerSiteStats,
+  type PublicSiteStats,
+} from './utils/submitForm';
 
 type AppPage = 'form' | 'about' | 'trips' | 'owner';
 
@@ -86,6 +103,12 @@ export default function App() {
     useState<Record<CurrencyCode, number>>(DEFAULT_CAD_RATES);
   const manualCurrencyRef = useRef<boolean>(Boolean(loadSavedCurrencyPreference()));
   const [heroSlideIdx, setHeroSlideIdx] = useState<number>(0);
+  const [siteStats, setSiteStats] = useState<PublicSiteStats | null>(null);
+  const [editingStats, setEditingStats] = useState<boolean>(false);
+  const [milesDraft, setMilesDraft] = useState<string>('');
+  const [nightsDraft, setNightsDraft] = useState<string>('');
+  const [customersDraft, setCustomersDraft] = useState<string>('');
+  const [savingStats, setSavingStats] = useState<boolean>(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -119,6 +142,15 @@ export default function App() {
         setExchangeRates(liveRates);
       }
     });
+    void fetchPublicSiteStats()
+      .then((stats) => {
+        if (!cancelled && stats) {
+          setSiteStats(stats);
+        }
+      })
+      .catch(() => {
+        // Keep graceful fallback if offline
+      });
     return () => {
       cancelled = true;
     };
@@ -239,6 +271,51 @@ export default function App() {
     setSubmittedRef(referenceCode);
     setEditingRequestId(null);
     setConfettiKey((k) => k + 1);
+  };
+
+  const handleOpenStatsEditor = () => {
+    if (!isAuthorizedOwner) return;
+    setMilesDraft(siteStats?.milesFlown !== null && siteStats?.milesFlown !== undefined ? String(siteStats.milesFlown) : '');
+    setNightsDraft(
+      siteStats?.hotelNightsBooked !== null && siteStats?.hotelNightsBooked !== undefined
+        ? String(siteStats.hotelNightsBooked)
+        : ''
+    );
+    setCustomersDraft(
+      siteStats?.customersAssisted !== null && siteStats?.customersAssisted !== undefined
+        ? String(siteStats.customersAssisted)
+        : ''
+    );
+    setEditingStats(true);
+  };
+
+  const handleSaveInlineStats = async () => {
+    if (!isAuthorizedOwner) return;
+    const miles = Number(milesDraft || 0);
+    const nights = Number(nightsDraft || 0);
+    const customers = Number(customersDraft || 0);
+    if (
+      !Number.isFinite(miles) ||
+      miles < 0 ||
+      !Number.isFinite(nights) ||
+      nights < 0 ||
+      !Number.isFinite(customers) ||
+      customers < 0
+    ) {
+      return;
+    }
+    setSavingStats(true);
+    try {
+      const saved = await saveOwnerSiteStats({
+        milesFlown: miles,
+        hotelNightsBooked: nights,
+        customersAssisted: customers,
+      });
+      setSiteStats(saved);
+      setEditingStats(false);
+    } finally {
+      setSavingStats(false);
+    }
   };
 
   const handleReset = () => {
@@ -481,6 +558,7 @@ export default function App() {
             soundEnabled={soundEnabled}
             currency={currency}
             exchangeRates={exchangeRates}
+            onSiteStatsChange={setSiteStats}
             onBackHome={() => navigateToFormSection('#top')}
           />
         ) : page === 'trips' ? (
@@ -635,7 +713,7 @@ export default function App() {
                   />
                 </div>
 
-                <div className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-24">
+                <div className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-24 space-y-4">
                   <BoardingPassPreview
                     form={form}
                     progressRatio={progressRatio}
@@ -643,6 +721,179 @@ export default function App() {
                     currency={currency}
                     exchangeRates={exchangeRates}
                   />
+
+                  <section
+                    aria-label="Concierge travel milestones"
+                    className="bg-white border border-[#E4DFD5] rounded-2xl shadow-sm overflow-hidden relative"
+                  >
+                    <div className="px-5 py-3 bg-[#F7F5F0]/80 border-b border-dashed border-[#D6CFC2] flex items-center justify-between gap-3 relative">
+                      <span className="font-mono-tabular text-[11px] uppercase tracking-[0.14em] text-stone-500 font-medium">
+                        Concierge Logbook
+                      </span>
+                      {isAuthorizedOwner ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            editingStats ? setEditingStats(false) : handleOpenStatsEditor()
+                          }
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1E3A8A] hover:text-[#172554] transition-colors"
+                        >
+                          {editingStats ? (
+                            <>
+                              <X className="w-3 h-3" />
+                              Cancel
+                            </>
+                          ) : (
+                            <>
+                              <Pencil className="w-3 h-3" />
+                              Edit Figures
+                            </>
+                          )}
+                        </button>
+                      ) : (
+                        <div
+                          aria-hidden="true"
+                          className="px-2.5 py-0.5 rounded border border-dashed border-[#1E3A8A]/70 bg-[#EFF6FF]/70 text-[#1E3A8A] -rotate-2 shrink-0"
+                        >
+                          <span className="font-mono-tabular text-[10px] font-semibold tracking-wider uppercase">
+                            Trips Planned
+                          </span>
+                        </div>
+                      )}
+
+                      <div
+                        aria-hidden="true"
+                        className="absolute -left-2.5 -bottom-2.5 w-5 h-5 rounded-full bg-[#F7F5F0] border border-[#E4DFD5]"
+                      />
+                      <div
+                        aria-hidden="true"
+                        className="absolute -right-2.5 -bottom-2.5 w-5 h-5 rounded-full bg-[#F7F5F0] border border-[#E4DFD5]"
+                      />
+                    </div>
+
+                    <div className="p-4">
+                      {isAuthorizedOwner && editingStats ? (
+                        <div className="space-y-3">
+                          <div>
+                            <label className="block text-[11px] font-medium uppercase tracking-wider text-stone-500 mb-1">
+                              Miles Flown
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={100000000}
+                              value={milesDraft}
+                              onChange={(e) => setMilesDraft(e.target.value)}
+                              placeholder="0"
+                              className="w-full px-3 py-2 font-mono-tabular text-sm font-semibold text-[#18181B] bg-[#F7F5F0] border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A] focus:bg-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-medium uppercase tracking-wider text-stone-500 mb-1">
+                              Hotel Nights Booked
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={100000000}
+                              value={nightsDraft}
+                              onChange={(e) => setNightsDraft(e.target.value)}
+                              placeholder="0"
+                              className="w-full px-3 py-2 font-mono-tabular text-sm font-semibold text-[#18181B] bg-[#F7F5F0] border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A] focus:bg-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-medium uppercase tracking-wider text-stone-500 mb-1">
+                              Satisfied Customers
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={1000000}
+                              value={customersDraft}
+                              onChange={(e) => setCustomersDraft(e.target.value)}
+                              placeholder="0"
+                              className="w-full px-3 py-2 font-mono-tabular text-sm font-semibold text-[#18181B] bg-[#F7F5F0] border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A] focus:bg-white"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            disabled={savingStats}
+                            onClick={handleSaveInlineStats}
+                            className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-50 rounded-lg transition-colors"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            {savingStats ? 'Saving...' : 'Save Milestones'}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="rounded-xl bg-[#F7F5F0] border border-[#E4DFD5] divide-y divide-[#E4DFD5] overflow-hidden">
+                          <div className="px-4 py-3 flex items-center justify-between gap-3 relative">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Plane className="w-3.5 h-3.5 text-[#1E3A8A] shrink-0" aria-hidden="true" />
+                              <span className="font-mono-tabular text-[11px] uppercase tracking-[0.12em] text-stone-600">
+                                Miles Flown
+                              </span>
+                            </div>
+                            <motion.span
+                              key={String(siteStats?.milesFlown ?? 'empty')}
+                              initial={{ opacity: 0.4, y: -4 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ duration: 0.2 }}
+                              className="font-mono-tabular text-xl font-semibold text-[#18181B]"
+                            >
+                              {siteStats?.milesFlown !== null &&
+                              siteStats?.milesFlown !== undefined
+                                ? siteStats.milesFlown.toLocaleString()
+                                : '—'}
+                            </motion.span>
+                          </div>
+
+                          <div className="px-4 py-3 flex items-center justify-between gap-3 relative">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Building2 className="w-3.5 h-3.5 text-[#1E3A8A] shrink-0" aria-hidden="true" />
+                              <span className="font-mono-tabular text-[11px] uppercase tracking-[0.12em] text-stone-600">
+                                Hotel Nights Booked
+                              </span>
+                            </div>
+                            <motion.span
+                              key={String(siteStats?.hotelNightsBooked ?? 'empty')}
+                              initial={{ opacity: 0.4, y: -4 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ duration: 0.2 }}
+                              className="font-mono-tabular text-xl font-semibold text-[#18181B]"
+                            >
+                              {siteStats?.hotelNightsBooked !== null &&
+                              siteStats?.hotelNightsBooked !== undefined
+                                ? siteStats.hotelNightsBooked.toLocaleString()
+                                : '—'}
+                            </motion.span>
+                          </div>
+
+                          <div className="px-4 py-3 bg-[#EFF6FF]/85 flex items-center justify-between gap-3 relative">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Sparkles className="w-3.5 h-3.5 text-[#1E3A8A] shrink-0" aria-hidden="true" />
+                              <span className="font-mono-tabular text-[11px] uppercase tracking-[0.12em] text-[#1E3A8A] font-medium">
+                                Satisfied Customers
+                              </span>
+                            </div>
+                            <motion.span
+                              key={String(siteStats?.customersAssisted ?? 'empty')}
+                              initial={{ opacity: 0.4, y: -4 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ duration: 0.2 }}
+                              className="font-mono-tabular text-xl font-semibold text-[#1E3A8A]"
+                            >
+                              {siteStats?.customersAssisted !== null &&
+                              siteStats?.customersAssisted !== undefined
+                                ? siteStats.customersAssisted.toLocaleString()
+                                : '—'}
+                            </motion.span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </section>
                 </div>
               </div>
             </section>

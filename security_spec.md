@@ -12,6 +12,7 @@
 3. **Immutable Audit Trail & Action-Restricted Updates**: Only `isOwnerAdmin()` may update `/inquiries/{inquiryId}`, `createdAt` is immutable, `updatedAt == request.time`, and only `['ownerStatus', 'ownerNotes', 'updatedAt', 'googleFormStatus', 'landDate', 'returnDate', 'travelMonth', 'duration']` may change.
 4. **Immutable Trip Workspace Snapshots (`/trip_workspaces/{snapshotId}`)**: Visitors may append bounded, schema-validated native-Map/List workspace snapshots with `updatedBy == 'traveler'` (`isOwnerAdmin()` may set `'concierge'`), `createdAt == request.time`; updates are forbidden (`allow update: if false`); `get`, `list`, and `delete` are restricted strictly to `isOwnerAdmin()`.
 5. **Non-PII Split Collection (`/concierge_calendar_updates/{referenceCode}`)**: Contains zero PII (`referenceCode` + schedule/calendar/comment data only). Only `isOwnerAdmin()` may `create`, `update`, `delete`, or `list`; holders of an exact valid `referenceCode` (`4..32` chars) may `get` that single calendar update document.
+6. **Non-PII Public Counter (`/site_stats/public`)**: Only `statId == 'public'` may be read (`get` only; `list` is forbidden). Contains zero PII (`customersAssisted` integer `0..1000000`, `milesFlown` integer `0..100000000`, `hotelNightsBooked` integer `0..100000000`, `lastInquiryId` valid ID, `updatedAt == request.time`). Only `isOwnerAdmin()` may `create`, `update`, or `delete` `/site_stats/public`.
 
 ## 2. "Dirty Dozen" Attack Payloads
 1. Unauthenticated `get` on `/inquiries/HKK-1234` -> `PERMISSION_DENIED`
@@ -26,3 +27,5 @@
 10. `create` with oversized `destination` (`> 200` chars) or `highlights` (`> 1200` chars) -> `PERMISSION_DENIED`
 11. `create` with invalid `inquiryId` containing special characters or `> 128` chars -> `PERMISSION_DENIED`
 12. Owner `update` attempting to mutate immutable `createdAt` or `destination` -> `PERMISSION_DENIED`
+13. Unauthenticated or non-owner `list`, `create`, `update`, or `delete` on `/site_stats/public` -> `PERMISSION_DENIED`
+

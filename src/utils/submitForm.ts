@@ -1,4 +1,9 @@
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import {
+  doc,
+  getDoc,
+  serverTimestamp,
+  setDoc,
+} from 'firebase/firestore';
 import type { SubmittedRequest, TripWorkspace } from '../data/requestHistory';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 
@@ -186,36 +191,96 @@ export async function submitTravelInquiry(
       ? window.location.host.slice(0, 80)
       : 'web';
 
+  const inquiryRecord = {
+    referenceCode: safeRef,
+    travelerName: cleanTravelerName,
+    travelerContact: cleanTravelerContact,
+    flightBooked: payload.flightBooked,
+    destination: cleanDestination,
+    flightNumber: (payload.flightNumber || '').trim().toUpperCase().slice(0, 40),
+    travelMonth: (payload.travelMonth || '').trim().slice(0, 24),
+    duration: (payload.duration || '').trim().slice(0, 24),
+    landDate: (payload.landDate || '').trim().slice(0, 20),
+    returnDate: (payload.returnDate || '').trim().slice(0, 20),
+    firstTime: cleanFirstTime,
+    budget: cleanBudget,
+    highlights: (payload.highlights || '').trim().slice(0, 1200),
+    missed: (payload.missed || '').trim().slice(0, 1200),
+    excitedFor: (payload.excitedFor || '').trim().slice(0, 1200),
+    additionalInfo: (payload.additionalInfo || '').trim().slice(0, 1500),
+    googleFormStatus,
+    ownerStatus: 'New' as const,
+    ownerNotes: '',
+    source: sourceHost,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
   try {
-    await setDoc(doc(db, 'inquiries', docId), {
-      referenceCode: safeRef,
-      travelerName: cleanTravelerName,
-      travelerContact: cleanTravelerContact,
-      flightBooked: payload.flightBooked,
-      destination: cleanDestination,
-      flightNumber: (payload.flightNumber || '').trim().toUpperCase().slice(0, 40),
-      travelMonth: (payload.travelMonth || '').trim().slice(0, 24),
-      duration: (payload.duration || '').trim().slice(0, 24),
-      landDate: (payload.landDate || '').trim().slice(0, 20),
-      returnDate: (payload.returnDate || '').trim().slice(0, 20),
-      firstTime: cleanFirstTime,
-      budget: cleanBudget,
-      highlights: (payload.highlights || '').trim().slice(0, 1200),
-      missed: (payload.missed || '').trim().slice(0, 1200),
-      excitedFor: (payload.excitedFor || '').trim().slice(0, 1200),
-      additionalInfo: (payload.additionalInfo || '').trim().slice(0, 1500),
-      googleFormStatus,
-      ownerStatus: 'New',
-      ownerNotes: '',
-      source: sourceHost,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(doc(db, 'inquiries', docId), inquiryRecord);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 
   return { referenceCode: safeRef, googleFormStatus };
+}
+
+export interface PublicSiteStats {
+  milesFlown: number | null;
+  hotelNightsBooked: number | null;
+  customersAssisted: number | null;
+}
+
+function parseNonNegativeInt(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) {
+    return Math.floor(raw);
+  }
+  return null;
+}
+
+export async function fetchPublicSiteStats(): Promise<PublicSiteStats | null> {
+  const path = 'site_stats/public';
+  try {
+    const snap = await getDoc(doc(db, 'site_stats', 'public'));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      milesFlown: parseNonNegativeInt(data?.milesFlown),
+      hotelNightsBooked:
+        parseNonNegativeInt(data?.hotelNightsBooked) ??
+        parseNonNegativeInt(data?.hotelHoursBooked),
+      customersAssisted: parseNonNegativeInt(data?.customersAssisted),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveOwnerSiteStats(input: {
+  milesFlown: number;
+  hotelNightsBooked: number;
+  customersAssisted: number;
+}): Promise<PublicSiteStats> {
+  const path = 'site_stats/public';
+  const cleanMiles = Math.min(100000000, Math.max(0, Math.round(input.milesFlown)));
+  const cleanNights = Math.min(100000000, Math.max(0, Math.round(input.hotelNightsBooked)));
+  const cleanCustomers = Math.min(1000000, Math.max(0, Math.round(input.customersAssisted)));
+  try {
+    await setDoc(doc(db, 'site_stats', 'public'), {
+      milesFlown: cleanMiles,
+      hotelNightsBooked: cleanNights,
+      customersAssisted: cleanCustomers,
+      lastInquiryId: 'owner_sync',
+      updatedAt: serverTimestamp(),
+    });
+    return {
+      milesFlown: cleanMiles,
+      hotelNightsBooked: cleanNights,
+      customersAssisted: cleanCustomers,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
 }
 
 function sanitizeSafeRef(rawRef: string): string {

@@ -1175,19 +1175,27 @@ export function OwnerDashboardPage({
           {dashboardTab === 'retainers' ? (
             <div className="mt-6 space-y-6">
               {/* Tier Breakdown Strip */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div
+                className={`grid grid-cols-1 sm:grid-cols-3 ${
+                  retainerCountsByTier.standby > 0 ? 'lg:grid-cols-4' : ''
+                } gap-4`}
+              >
                 <div className="bg-white border border-[#E4DFD5] rounded-xl p-4 shadow-sm">
                   <div className="text-xs font-medium text-stone-500">All Retainer Signups</div>
                   <div className="font-mono-tabular text-2xl font-semibold text-[#18181B] mt-1">
                     {retainerCountsByTier.total}
                   </div>
                 </div>
-                <div className="bg-white border border-[#E4DFD5] rounded-xl p-4 shadow-sm">
-                  <div className="text-xs font-medium text-stone-500">Standby Concierge</div>
-                  <div className="font-mono-tabular text-2xl font-semibold text-[#18181B] mt-1">
-                    {retainerCountsByTier.standby}
+                {retainerCountsByTier.standby > 0 && (
+                  <div className="bg-white border border-[#E4DFD5] rounded-xl p-4 shadow-sm">
+                    <div className="text-xs font-medium text-stone-500">
+                      Standby Concierge (Legacy)
+                    </div>
+                    <div className="font-mono-tabular text-2xl font-semibold text-[#18181B] mt-1">
+                      {retainerCountsByTier.standby}
+                    </div>
                   </div>
-                </div>
+                )}
                 <div className="bg-[#EFF6FF]/70 border border-[#BFDBFE] rounded-xl p-4 shadow-sm">
                   <div className="text-xs font-medium text-[#1E3A8A]">Active Traveler</div>
                   <div className="font-mono-tabular text-2xl font-semibold text-[#1E3A8A] mt-1">
@@ -1257,9 +1265,14 @@ export function OwnerDashboardPage({
                 </div>
               ) : (
                 <div className="space-y-6">
-                  {RETAINER_TIERS.filter(
-                    (tier) => retainerTierFilter === 'All' || tier.id === retainerTierFilter
-                  ).map((tier) => {
+                  {[
+                    ...RETAINER_TIERS.map((t) => ({ id: t.id, index: t.index, name: t.name })),
+                    ...(retainerCountsByTier.standby > 0
+                      ? [{ id: 'standby' as RetainerTierId, index: '—', name: 'Standby Concierge (Legacy)' }]
+                      : []),
+                  ]
+                    .filter((tier) => retainerTierFilter === 'All' || tier.id === retainerTierFilter)
+                    .map((tier) => {
                     const tierMembers = filteredRetainers.filter((r) => r.tierId === tier.id);
                     if (tierMembers.length === 0) return null;
                     return (

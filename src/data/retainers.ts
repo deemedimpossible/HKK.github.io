@@ -14,7 +14,6 @@ export interface RetainerTier {
   annualCad: number;
   includedFullTrips: number;
   includedTripDays: number;
-  discountPct: number;
   summary: string;
   features: string[];
   highlighted?: boolean;
@@ -54,68 +53,45 @@ export interface SavedRetainerEnrollment {
 
 export const RETAINER_TIERS: RetainerTier[] = [
   {
-    id: 'standby',
-    index: '01',
-    name: 'Standby Concierge',
-    kicker: '1–2 trips per year · Ongoing advice',
-    monthlyCad: 45,
-    annualCad: 450,
-    includedFullTrips: 0,
-    includedTripDays: 0,
-    discountPct: 20,
-    summary:
-      'Keep us in your corner between trips for honest hotel checks, route planning, and booking-window reminders.',
-    features: [
-      'Direct Q&A for hotels, neighborhoods, and transit checks',
-      'Annual destination & PTO calendar planning call',
-      'Fare, rail pass, and seasonal booking-window alerts',
-      '20% member rate on full day-by-day itineraries',
-      'All notes and shortlists kept organized in My Trips',
-    ],
-    ctaLabel: 'Join Standby',
-  },
-  {
     id: 'active',
-    index: '02',
+    index: '01',
     name: 'Active Traveler',
-    kicker: 'Most chosen · 2 full trips / year included',
-    monthlyCad: 125,
-    annualCad: 1250,
+    kicker: '2 full trips/year planned & booked',
+    monthlyCad: 150,
+    annualCad: 1800,
     includedFullTrips: 2,
     includedTripDays: 10,
-    discountPct: 25,
     summary:
-      'Built for couples and frequent flyers taking multiple trips a year who want every stay, train, and day paced seamlessly.',
+      'For couples and frequent travelers who want us to handle everything—booking flights, hotels, trains, restaurants, and day-by-day plans.',
     features: [
-      'Everything in Standby Concierge',
-      '2 full Signature Itineraries per year (up to 10 days each)',
-      'Shared My Trips live calendar sync & concierge comments',
-      'Dining shortlists and reservation calendar reminders',
-      'Pre-departure check-ins and rain-day backup routes',
-      '25% member rate on additional trips or extra days',
+      '2 full trips a year (up to 10 days each), planned & booked',
+      'We book accommodations, flights, trains & activities for you',
+      'Restaurant bookings, check-ins & rain-day backup plans',
+      'Live My Trips schedule updated with every confirmation',
+      'Message us anytime about flights, hotels & where to stay',
+      'No extra fee for single-trip plans while on retainer',
     ],
     highlighted: true,
     ctaLabel: 'Start Active Retainer',
   },
   {
     id: 'office',
-    index: '03',
+    index: '02',
     name: 'Private Travel Desk',
-    kicker: 'Up to 4 full trips / year · Household & groups',
-    monthlyCad: 295,
-    annualCad: 2950,
+    kicker: 'Up to 4 full trips/year · Families & groups',
+    monthlyCad: 500,
+    annualCad: 6000,
     includedFullTrips: 4,
     includedTripDays: 14,
-    discountPct: 35,
     summary:
-      'Year-round, priority trip management for busy households, milestone years, or complex multi-region schedules.',
+      'Year-round, done-for-you travel management for busy households, milestone trips, or group vacations—we book whatever you need.',
     features: [
       'Everything in Active Traveler',
-      'Up to 4 full itineraries per year (up to 14 days each)',
-      'Unlimited hotel & route briefs between major trips',
+      'Up to 4 full trips a year (up to 14 days each), booked end-to-end',
       'Family or small-group coordination (up to 6 travelers)',
-      'Priority same-day planning replies & live trip check-ins',
-      'Dedicated dining, ryokan & seasonal ticket watch lists',
+      'Unlimited quick bookings & hotel changes between major trips',
+      'Same-day priority replies before and during your trip',
+      'No extra fee for single-trip plans while on retainer',
     ],
     ctaLabel: 'Request Travel Desk',
   },
@@ -125,60 +101,58 @@ export const SINGLE_TRIP_TIERS: SingleTripTier[] = [
   {
     id: 'brief',
     index: '01',
-    name: 'Hotel & Route Brief',
-    kicker: 'Best for short trips or self-planners',
-    baseCad: 150,
+    name: 'Flights & Stays',
+    kicker: 'Best for short trips or simple getaways',
+    baseCad: 99,
     includedDays: null,
     extraDayCad: 0,
     summary:
-      'Targeted lodging matches and practical routing notes when you want to keep the day-to-day schedule flexible.',
+      'We find and book your flights, hotels, and airport connections to match your budget—no endless tabs or guesswork.',
     features: [
-      'Review of your completed travel brief',
-      '3 to 5 vetted hotel options in your nightly tier',
-      'Neighborhood pros, cons, and transit access notes',
-      'Flight timing and arrival connection tips',
-      'Digital summary saved in My Trips',
+      'We book your accommodations & flights to fit your budget',
+      '3–5 vetted hotel options sent for your approval first',
+      'Best neighborhood picks and airport transfer tips',
+      'All confirmations organized cleanly inside My Trips',
+      'One simple flat fee per trip',
     ],
-    ctaLabel: 'Start With This Tier',
+    ctaLabel: 'Start With This Plan',
   },
   {
     id: 'signature',
     index: '02',
-    name: 'Signature Itinerary',
-    kicker: 'Most chosen · Up to 10 days included',
-    baseCad: 350,
-    includedDays: 10,
+    name: 'Complete Trip',
+    kicker: 'Most popular · Up to 14 days handled',
+    baseCad: 249,
+    includedDays: 14,
     extraDayCad: 25,
     summary:
-      'A complete day-by-day itinerary paced for real travel, including rail routing, stay pairing, and food shortlists.',
+      'Every piece of your trip planned and booked for you—flights, stays, trains, restaurants, and tours—with a clear day-by-day schedule.',
     features: [
-      'Everything in Hotel & Route Brief',
-      'Day-by-day morning, afternoon, and evening plan',
-      'Rail pass and intercity transit guidance',
-      'Curated dining shortlists and booking timelines',
-      'Shared trip calendar with direct concierge notes',
-      'One full itinerary revision before departure',
+      'Everything in Flights & Stays',
+      'We book trains, rental cars, tours & dinner reservations',
+      'Full morning, afternoon & evening day-by-day plan',
+      'Shared My Trips calendar with all confirmations & notes',
+      'One full round of changes before you depart',
     ],
     highlighted: true,
-    ctaLabel: 'Plan Signature Trip',
+    ctaLabel: 'Plan My Trip',
   },
   {
     id: 'bespoke',
     index: '03',
     name: 'Full Concierge',
-    kicker: 'Honeymoons & complex routes · Up to 14 days',
-    baseCad: 650,
-    includedDays: 14,
+    kicker: 'Honeymoons & multi-country · Up to 29 days',
+    baseCad: 649,
+    includedDays: 29,
     extraDayCad: 35,
     summary:
-      'Hands-on planning for multi-region journeys, milestone trips, or travelers who want extra peace of mind through departure.',
+      'Complete white-glove booking and planning for complex, multi-stop, or milestone trips—we handle every detail from start to finish.',
     features: [
-      'Everything in Signature Itinerary',
-      'Multi-country or regional route sequencing',
-      'Unlimited refinements leading up to departure',
-      'Rain-day swaps and flexible pacing backups',
-      'Custom pre-trip checklist, etiquette, and transit guide',
-      'Priority response for trip follow-up questions',
+      'Everything in Complete Trip',
+      'Multi-city or multi-country flights, hotels & transfers booked',
+      'Unlimited edits and backup plans right up to departure',
+      'Custom packing, etiquette & transit cheat-sheet',
+      'Priority support for questions before and during travel',
     ],
     ctaLabel: 'Request Full Concierge',
   },
@@ -194,7 +168,7 @@ export const RETAINER_STATUS_OPTIONS: RetainerEnrollmentStatus[] = [
 const RETAINER_STORAGE_KEY = 'hkk_concierge_retainer_v1';
 
 export function getRetainerTierById(id: RetainerTierId): RetainerTier {
-  return RETAINER_TIERS.find((t) => t.id === id) ?? RETAINER_TIERS[1];
+  return RETAINER_TIERS.find((t) => t.id === id) ?? RETAINER_TIERS[0];
 }
 
 export function getRetainerPriceCad(tier: RetainerTier, cadence: BillingCadence): number {

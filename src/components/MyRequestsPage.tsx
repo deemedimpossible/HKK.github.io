@@ -539,9 +539,7 @@ export function MyRequestsPage({
                 <div>
                   <dt className="text-stone-500">Billing Cycle</dt>
                   <dd className="font-medium text-[#18181B] mt-0.5">
-                    {retainerEnrollment.billingCadence === 'annual'
-                      ? 'Annual (2 months free)'
-                      : 'Monthly'}
+                    {retainerEnrollment.billingCadence === 'annual' ? 'Annual' : 'Monthly'}
                   </dd>
                 </div>
               </dl>

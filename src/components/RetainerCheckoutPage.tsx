@@ -46,7 +46,6 @@ const CONTACT_METHODS: PreferredContactMethod[] = ['Phone / Text', 'WhatsApp', '
 
 export function RetainerCheckoutPage({
   initialTierId,
-  initialCadence,
   currency,
   exchangeRates = DEFAULT_CAD_RATES,
   soundEnabled,
@@ -54,8 +53,10 @@ export function RetainerCheckoutPage({
   onBackToPricing,
   onViewMyTrips,
 }: RetainerCheckoutPageProps) {
-  const [tierId, setTierId] = useState<RetainerTierId>(initialTierId);
-  const [cadence, setCadence] = useState<BillingCadence>(initialCadence);
+  const [tierId, setTierId] = useState<RetainerTierId>(
+    initialTierId === 'office' ? 'office' : 'active'
+  );
+  const cadence: BillingCadence = 'annual';
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -67,8 +68,7 @@ export function RetainerCheckoutPage({
 
   const selectedTier = getRetainerTierById(tierId);
   const priceCad = getRetainerPriceCad(selectedTier, cadence);
-  const monthlyEquivalentCad =
-    cadence === 'annual' ? Math.round(selectedTier.annualCad / 12) : selectedTier.monthlyCad;
+  const monthlyEquivalentCad = selectedTier.monthlyCad;
 
   const requiresEmail = preferredContact === 'Email';
   const requiresPhone = preferredContact === 'Phone / Text' || preferredContact === 'WhatsApp';
@@ -194,7 +194,7 @@ export function RetainerCheckoutPage({
               <div>
                 <dt className="text-[11px] uppercase tracking-wider text-stone-500">Billing Cycle</dt>
                 <dd className="font-medium text-[#18181B] mt-0.5">
-                  {confirmed.billingCadence === 'annual' ? 'Annual (2 months free)' : 'Monthly'}
+                  {confirmed.billingCadence === 'annual' ? 'Annual' : 'Monthly'}
                 </dd>
               </div>
               <div>
@@ -274,11 +274,9 @@ export function RetainerCheckoutPage({
         >
           <div>
             <div className="text-xs font-medium text-stone-500 mb-2.5">1. Retainer Tier</div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {RETAINER_TIERS.map((tier) => {
                 const active = tier.id === tierId;
-                const unitPrice =
-                  cadence === 'annual' ? Math.round(tier.annualCad / 12) : tier.monthlyCad;
                 return (
                   <button
                     key={tier.id}
@@ -287,15 +285,20 @@ export function RetainerCheckoutPage({
                       playSoftClick(soundEnabled);
                       setTierId(tier.id);
                     }}
-                    className={`text-left p-3.5 rounded-xl border transition-colors ${
+                    className={`text-left p-4 rounded-xl border transition-colors ${
                       active
                         ? 'bg-[#EFF6FF] border-[#1E3A8A] text-[#18181B]'
                         : 'bg-[#F7F5F0]/70 border-[#E4DFD5] text-stone-700 hover:border-stone-400'
                     }`}
                   >
-                    <div className="text-xs font-semibold text-[#18181B]">{tier.name}</div>
-                    <div className="font-mono-tabular text-xs font-medium text-[#1E3A8A] mt-1">
-                      {formatPrice(unitPrice, currency, exchangeRates)}/mo
+                    <div className="text-xs font-semibold text-[#18181B]">
+                      {tier.index}. {tier.name}
+                    </div>
+                    <div className="font-mono-tabular text-sm font-semibold text-[#1E3A8A] mt-1">
+                      {formatPrice(tier.monthlyCad, currency, exchangeRates)}/mo
+                    </div>
+                    <div className="font-mono-tabular text-[11px] text-stone-500 mt-0.5">
+                      {formatPrice(tier.annualCad, currency, exchangeRates)} billed annually
                     </div>
                   </button>
                 );
@@ -304,36 +307,12 @@ export function RetainerCheckoutPage({
           </div>
 
           <div>
-            <div className="text-xs font-medium text-stone-500 mb-2.5">2. Billing Cycle</div>
-            <div className="inline-flex items-center gap-1 p-1 bg-[#F7F5F0] border border-[#E4DFD5] rounded-lg">
-              <button
-                type="button"
-                onClick={() => {
-                  playSoftClick(soundEnabled);
-                  setCadence('annual');
-                }}
-                className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                  cadence === 'annual'
-                    ? 'bg-white text-[#1E3A8A] shadow-sm'
-                    : 'text-stone-600 hover:text-[#18181B]'
-                }`}
-              >
-                Annual (2 months free)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  playSoftClick(soundEnabled);
-                  setCadence('monthly');
-                }}
-                className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                  cadence === 'monthly'
-                    ? 'bg-white text-[#1E3A8A] shadow-sm'
-                    : 'text-stone-600 hover:text-[#18181B]'
-                }`}
-              >
-                Monthly
-              </button>
+            <div className="text-xs font-medium text-stone-500 mb-2">2. Billing Cycle</div>
+            <div className="px-3.5 py-2.5 rounded-lg bg-[#F7F5F0] border border-[#E4DFD5] text-xs text-stone-700 flex items-center justify-between gap-2">
+              <span className="font-medium text-[#18181B]">Annual billing</span>
+              <span className="font-mono-tabular text-stone-500">
+                {formatPrice(priceCad, currency, exchangeRates)} billed once per year
+              </span>
             </div>
           </div>
 
@@ -544,28 +523,16 @@ export function RetainerCheckoutPage({
             <dl className="pt-5 border-t border-dashed border-[#D6CFC2] space-y-2 text-sm">
               <div className="flex items-center justify-between text-stone-600">
                 <dt>Billing cycle</dt>
-                <dd className="font-medium text-[#18181B]">
-                  {cadence === 'annual' ? 'Annual' : 'Monthly'}
-                </dd>
+                <dd className="font-medium text-[#18181B]">Annual</dd>
               </div>
               <div className="flex items-center justify-between text-stone-600">
-                <dt>Effective monthly rate</dt>
+                <dt>Monthly equivalent</dt>
                 <dd className="font-mono-tabular font-medium text-[#18181B]">
                   {formatPrice(monthlyEquivalentCad, currency, exchangeRates)} / mo
                 </dd>
               </div>
-              {cadence === 'annual' && (
-                <div className="flex items-center justify-between text-stone-600">
-                  <dt>Annual savings (2 months free)</dt>
-                  <dd className="font-mono-tabular font-medium text-[#0F766E]">
-                    −{formatPrice(selectedTier.monthlyCad * 2, currency, exchangeRates)}
-                  </dd>
-                </div>
-              )}
               <div className="flex items-center justify-between pt-3 border-t border-[#EFECE4]">
-                <dt className="font-medium text-[#18181B]">
-                  Total ({cadence === 'annual' ? 'per year' : 'per month'})
-                </dt>
+                <dt className="font-medium text-[#18181B]">Total (per year)</dt>
                 <dd className="font-mono-tabular text-2xl font-semibold text-[#1E3A8A]">
                   {formatPrice(priceCad, currency, exchangeRates)}
                 </dd>
@@ -573,9 +540,9 @@ export function RetainerCheckoutPage({
             </dl>
 
             <div className="p-3.5 rounded-xl bg-[#F7F5F0] border border-[#E4DFD5] text-xs text-stone-600 leading-relaxed">
-              Includes zero booking markups, rollover protection for unused itinerary credits, and
-              flexible pause/switch options after your initial 3-month term. Your tier selection
-              will appear immediately inside <span className="font-medium text-[#18181B]">My Trips</span>.
+              Includes full booking help for flights, hotels, trains, restaurants &amp; activities
+              with zero hidden markups (you approve every cost first). Your plan appears right away
+              inside <span className="font-medium text-[#18181B]">My Trips</span>.
             </div>
           </div>
         </aside>

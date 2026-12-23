@@ -29,6 +29,14 @@ import {
 import { motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import {
+  RETAINER_STATUS_OPTIONS,
+  RETAINER_TIERS,
+  type BillingCadence,
+  type PreferredContactMethod,
+  type RetainerEnrollmentStatus,
+  type RetainerTierId,
+} from '../data/retainers';
+import {
   createDefaultWorkspace,
   type ChecklistItem,
   type DayPlanEntry,
@@ -52,8 +60,10 @@ import {
 } from '../firebase';
 import {
   DEFAULT_CAD_RATES,
+  formatCurrencyValue,
   formatRawBudgetValue,
   formatTierDisplay,
+  roundNiceCurrencyAmount,
   type CurrencyCode,
 } from '../utils/currency';
 import { playSoftClick } from '../utils/sound';
@@ -99,6 +109,29 @@ interface FirestoreInquiryRecord {
   updatedAtMs: number;
 }
 
+interface FirestoreRetainerRecord {
+  id: string;
+  referenceCode: string;
+  tierId: RetainerTierId;
+  tierName: string;
+  billingCadence: BillingCadence;
+  currency: CurrencyCode;
+  priceCad: number;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  preferredContact: PreferredContactMethod;
+  travelGoals: string;
+  ownerStatus: RetainerEnrollmentStatus;
+  ownerNotes: string;
+  source: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+type DashboardViewTab = 'inquiries' | 'retainers';
+type RetainerTierFilter = 'All' | RetainerTierId;
+
 interface OwnerDashboardPageProps {
   soundEnabled: boolean;
   currency?: CurrencyCode;
@@ -135,6 +168,12 @@ export function OwnerDashboardPage({
   const [authError, setAuthError] = useState<string | null>(null);
 
   const [inquiries, setInquiries] = useState<FirestoreInquiryRecord[]>([]);
+  const [retainers, setRetainers] = useState<FirestoreRetainerRecord[]>([]);
+  const [dashboardTab, setDashboardTab] = useState<DashboardViewTab>('inquiries');
+  const [retainerTierFilter, setRetainerTierFilter] = useState<RetainerTierFilter>('All');
+  const [retainerSearch, setRetainerSearch] = useState<string>('');
+  const [retainerNoteDrafts, setRetainerNoteDrafts] = useState<Record<string, string>>({});
+  const [confirmDeleteRetainerId, setConfirmDeleteRetainerId] = useState<string | null>(null);
   const [workspacesByRef, setWorkspacesByRef] = useState<Record<string, SyncedWorkspaceRecord>>({});
   const [collapsedWorkspaceIds, setCollapsedWorkspaceIds] = useState<Record<string, boolean>>({});
   const [expandedFallbackCalendarIds, setExpandedFallbackCalendarIds] = useState<
@@ -175,6 +214,7 @@ export function OwnerDashboardPage({
   useEffect(() => {
     if (!authReady || !isAuthorizedOwner) {
       setInquiries([]);
+      setRetainers([]);
       setWorkspacesByRef({});
       return;
     }
@@ -336,9 +376,57 @@ export function OwnerDashboardPage({
       }
     );
 
+    const qRetainers = query(collection(db, 'retainer_enrollments'), orderBy('createdAt', 'desc'));
+    const unsubRetainers = onSnapshot(
+      qRetainers,
+      (snapshot) => {
+        const nextRetainers: FirestoreRetainerRecord[] = snapshot.docs.map((docSnap) => {
+          const data = docSnap.data();
+          const tierId: RetainerTierId =
+            data.tierId === 'standby' || data.tierId === 'office' ? data.tierId : 'active';
+          const status: RetainerEnrollmentStatus = RETAINER_STATUS_OPTIONS.includes(
+            data.ownerStatus as RetainerEnrollmentStatus
+          )
+            ? (data.ownerStatus as RetainerEnrollmentStatus)
+            : 'Pending Payment';
+          return {
+            id: docSnap.id,
+            referenceCode: String(data.referenceCode || docSnap.id),
+            tierId,
+            tierName: String(data.tierName || 'Active Traveler'),
+            billingCadence: data.billingCadence === 'monthly' ? 'monthly' : 'annual',
+            currency: (typeof data.currency === 'string' ? data.currency : 'CAD') as CurrencyCode,
+            priceCad: typeof data.priceCad === 'number' ? Math.round(data.priceCad) : 0,
+            customerName: String(data.customerName || ''),
+            customerEmail: String(data.customerEmail || ''),
+            customerPhone: String(data.customerPhone || ''),
+            preferredContact:
+              data.preferredContact === 'Phone / Text' || data.preferredContact === 'WhatsApp'
+                ? data.preferredContact
+                : 'Email',
+            travelGoals: String(data.travelGoals || ''),
+            ownerStatus: status,
+            ownerNotes: String(data.ownerNotes || ''),
+            source: String(data.source || ''),
+            createdAtMs: timestampToMs(data.createdAt),
+            updatedAtMs: timestampToMs(data.updatedAt),
+          };
+        });
+        setRetainers(nextRetainers);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'retainer_enrollments');
+        } catch (wrapped) {
+          setFirestoreAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+      }
+    );
+
     return () => {
       unsubInquiries();
       unsubWorkspaces();
+      unsubRetainers();
     };
   }, [authReady, isAuthorizedOwner]);
 
@@ -472,6 +560,126 @@ export function OwnerDashboardPage({
     ).length;
     return { total: inquiries.length, newCount, activeCount };
   }, [inquiries]);
+
+  const retainerCountsByTier = useMemo(() => {
+    return {
+      total: retainers.length,
+      standby: retainers.filter((r) => r.tierId === 'standby').length,
+      active: retainers.filter((r) => r.tierId === 'active').length,
+      office: retainers.filter((r) => r.tierId === 'office').length,
+    };
+  }, [retainers]);
+
+  const filteredRetainers = useMemo(() => {
+    const q = retainerSearch.trim().toLowerCase();
+    return retainers.filter((r) => {
+      if (retainerTierFilter !== 'All' && r.tierId !== retainerTierFilter) return false;
+      if (!q) return true;
+      return (
+        r.customerName.toLowerCase().includes(q) ||
+        r.customerEmail.toLowerCase().includes(q) ||
+        r.customerPhone.toLowerCase().includes(q) ||
+        r.tierName.toLowerCase().includes(q) ||
+        r.referenceCode.toLowerCase().includes(q) ||
+        r.travelGoals.toLowerCase().includes(q) ||
+        r.ownerNotes.toLowerCase().includes(q)
+      );
+    });
+  }, [retainers, retainerTierFilter, retainerSearch]);
+
+  const handleRetainerStatusChange = async (
+    item: FirestoreRetainerRecord,
+    nextStatus: RetainerEnrollmentStatus
+  ) => {
+    playSoftClick(soundEnabled);
+    setSavingId(item.id);
+    const docPath = `retainer_enrollments/${item.id}`;
+    try {
+      await updateDoc(doc(db, 'retainer_enrollments', item.id), {
+        ownerStatus: nextStatus,
+        updatedAt: serverTimestamp(),
+      });
+      setBannerMsg(`Updated ${item.customerName} (${item.tierName}) status to ${nextStatus}.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, docPath);
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const handleSaveRetainerNotes = async (item: FirestoreRetainerRecord) => {
+    playSoftClick(soundEnabled);
+    setSavingId(item.id);
+    const nextNotes = (retainerNoteDrafts[item.id] ?? item.ownerNotes).trim().slice(0, 2000);
+    const docPath = `retainer_enrollments/${item.id}`;
+    try {
+      await updateDoc(doc(db, 'retainer_enrollments', item.id), {
+        ownerNotes: nextNotes,
+        updatedAt: serverTimestamp(),
+      });
+      setBannerMsg(`Saved notes for ${item.customerName}.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, docPath);
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const handleDeleteRetainer = async (item: FirestoreRetainerRecord) => {
+    playSoftClick(soundEnabled);
+    setSavingId(item.id);
+    const docPath = `retainer_enrollments/${item.id}`;
+    try {
+      await deleteDoc(doc(db, 'retainer_enrollments', item.id));
+      setConfirmDeleteRetainerId(null);
+      setBannerMsg(`Removed retainer entry ${item.referenceCode}.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, docPath);
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const handleExportRetainersCsv = () => {
+    const headers = [
+      'Reference',
+      'Submitted At',
+      'Status',
+      'Tier',
+      'Billing Cadence',
+      'Price (CAD)',
+      'Name',
+      'Email',
+      'Phone',
+      'Preferred Contact',
+      'Travel Goals',
+      'Owner Notes',
+    ];
+    const rows = filteredRetainers.map((r) => [
+      r.referenceCode,
+      new Date(r.createdAtMs).toISOString(),
+      r.ownerStatus,
+      r.tierName,
+      r.billingCadence,
+      String(r.priceCad),
+      r.customerName,
+      r.customerEmail,
+      r.customerPhone,
+      r.preferredContact,
+      r.travelGoals,
+      r.ownerNotes,
+    ]);
+    const csv = [headers, ...rows]
+      .map((row) => row.map((cell) => escapeCsvCell(cell)).join(','))
+      .join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `hkk-retainer-members-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleStatusChange = async (item: FirestoreInquiryRecord, nextStatus: OwnerStatus) => {
     playSoftClick(soundEnabled);
@@ -903,6 +1111,338 @@ export function OwnerDashboardPage({
             </div>
           </div>
 
+          {/* Dashboard Section Switcher */}
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+            <div
+              role="tablist"
+              aria-label="Owner dashboard sections"
+              className="inline-flex items-center gap-1 p-1 bg-[#EDE9E0] border border-[#E4DFD5] rounded-lg"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={dashboardTab === 'inquiries'}
+                onClick={() => setDashboardTab('inquiries')}
+                className={`px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                  dashboardTab === 'inquiries'
+                    ? 'bg-white text-[#1E3A8A] shadow-sm'
+                    : 'text-stone-600 hover:text-[#18181B]'
+                }`}
+              >
+                Travel Inquiries ({inquiries.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={dashboardTab === 'retainers'}
+                onClick={() => setDashboardTab('retainers')}
+                className={`px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                  dashboardTab === 'retainers'
+                    ? 'bg-white text-[#1E3A8A] shadow-sm'
+                    : 'text-stone-600 hover:text-[#18181B]'
+                }`}
+              >
+                Retainer Members ({retainers.length})
+              </button>
+            </div>
+
+            {dashboardTab === 'retainers' && (
+              <button
+                type="button"
+                onClick={handleExportRetainersCsv}
+                disabled={filteredRetainers.length === 0}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-[#18181B] bg-white hover:bg-[#EDE9E0] disabled:opacity-40 border border-[#D6CFC2] rounded-lg transition-colors whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Export Retainers CSV ({filteredRetainers.length})
+              </button>
+            )}
+          </div>
+
+          {bannerMsg && (
+            <div className="mt-4 px-4 py-2.5 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs font-medium text-[#1E3A8A] flex items-center justify-between">
+              <span>{bannerMsg}</span>
+              <button
+                type="button"
+                onClick={() => setBannerMsg(null)}
+                className="underline underline-offset-4"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {dashboardTab === 'retainers' ? (
+            <div className="mt-6 space-y-6">
+              {/* Tier Breakdown Strip */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-white border border-[#E4DFD5] rounded-xl p-4 shadow-sm">
+                  <div className="text-xs font-medium text-stone-500">All Retainer Signups</div>
+                  <div className="font-mono-tabular text-2xl font-semibold text-[#18181B] mt-1">
+                    {retainerCountsByTier.total}
+                  </div>
+                </div>
+                <div className="bg-white border border-[#E4DFD5] rounded-xl p-4 shadow-sm">
+                  <div className="text-xs font-medium text-stone-500">Standby Concierge</div>
+                  <div className="font-mono-tabular text-2xl font-semibold text-[#18181B] mt-1">
+                    {retainerCountsByTier.standby}
+                  </div>
+                </div>
+                <div className="bg-[#EFF6FF]/70 border border-[#BFDBFE] rounded-xl p-4 shadow-sm">
+                  <div className="text-xs font-medium text-[#1E3A8A]">Active Traveler</div>
+                  <div className="font-mono-tabular text-2xl font-semibold text-[#1E3A8A] mt-1">
+                    {retainerCountsByTier.active}
+                  </div>
+                </div>
+                <div className="bg-white border border-[#E4DFD5] rounded-xl p-4 shadow-sm">
+                  <div className="text-xs font-medium text-stone-500">Private Travel Desk</div>
+                  <div className="font-mono-tabular text-2xl font-semibold text-[#0F766E] mt-1">
+                    {retainerCountsByTier.office}
+                  </div>
+                </div>
+              </div>
+
+              {/* Filter & Search by Tier */}
+              <div className="bg-white border border-[#E4DFD5] rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="relative flex-1 max-w-md">
+                  <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={retainerSearch}
+                    onChange={(e) => setRetainerSearch(e.target.value)}
+                    placeholder="Search member name, email, phone, tier, or ref..."
+                    className="w-full pl-10 pr-4 py-2 text-sm text-[#18181B] bg-[#F7F5F0]/70 border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A] focus:bg-white transition-colors"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRetainerTierFilter('All')}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                      retainerTierFilter === 'All'
+                        ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                        : 'bg-white text-stone-700 border-[#E4DFD5] hover:border-stone-400'
+                    }`}
+                  >
+                    All Tiers ({retainerCountsByTier.total})
+                  </button>
+                  {RETAINER_TIERS.map((tier) => (
+                    <button
+                      key={tier.id}
+                      type="button"
+                      onClick={() => setRetainerTierFilter(tier.id)}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                        retainerTierFilter === tier.id
+                          ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                          : 'bg-white text-stone-700 border-[#E4DFD5] hover:border-stone-400'
+                      }`}
+                    >
+                      {tier.name} ({retainerCountsByTier[tier.id]})
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Members Grouped / Listed */}
+              {filteredRetainers.length === 0 ? (
+                <div className="bg-white border border-[#E4DFD5] rounded-2xl p-8 sm:p-10 text-center">
+                  <h2 className="font-display text-2xl font-medium text-[#18181B]">
+                    No retainer selections yet.
+                  </h2>
+                  <p className="text-sm text-stone-600 mt-2">
+                    When travelers select a Concierge Retainer and complete checkout, their name,
+                    contact info, and tier selection will appear here grouped by tier.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {RETAINER_TIERS.filter(
+                    (tier) => retainerTierFilter === 'All' || tier.id === retainerTierFilter
+                  ).map((tier) => {
+                    const tierMembers = filteredRetainers.filter((r) => r.tierId === tier.id);
+                    if (tierMembers.length === 0) return null;
+                    return (
+                      <section
+                        key={tier.id}
+                        aria-label={`${tier.name} members`}
+                        className="space-y-3"
+                      >
+                        <div className="flex items-baseline justify-between border-b border-[#E4DFD5] pb-2">
+                          <h2 className="font-display text-xl font-medium text-[#18181B]">
+                            {tier.index}. {tier.name}
+                          </h2>
+                          <span className="font-mono-tabular text-xs text-stone-500">
+                            {tierMembers.length}{' '}
+                            {tierMembers.length === 1 ? 'member' : 'members'}
+                          </span>
+                        </div>
+
+                        <div className="space-y-3">
+                          {tierMembers.map((member) => {
+                            const noteValue =
+                              retainerNoteDrafts[member.id] ?? member.ownerNotes;
+                            const noteDirty = noteValue.trim() !== member.ownerNotes.trim();
+                            const displayPrice =
+                              currency === 'CAD'
+                                ? `CA$${member.priceCad.toLocaleString('en-US')}`
+                                : formatCurrencyValue(
+                                    roundNiceCurrencyAmount(
+                                      member.priceCad,
+                                      currency,
+                                      exchangeRates
+                                    ),
+                                    currency
+                                  );
+                            const submittedDate = new Date(member.createdAtMs).toLocaleDateString(
+                              'en-US',
+                              { month: 'short', day: 'numeric', year: 'numeric' }
+                            );
+                            return (
+                              <article
+                                key={member.id}
+                                className="bg-white border border-[#E4DFD5] rounded-2xl p-5 sm:p-6 shadow-sm"
+                              >
+                                <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 pb-4 border-b border-[#EFECE4]">
+                                  <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500 font-mono-tabular">
+                                      <span>{member.referenceCode}</span>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="text-[#1E3A8A] font-semibold">
+                                        {member.tierName}
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                      <span>
+                                        {member.billingCadence === 'annual' ? 'Annual' : 'Monthly'}{' '}
+                                        ({displayPrice})
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                      <span>{submittedDate}</span>
+                                    </div>
+                                    <h3 className="font-display text-2xl font-medium text-[#18181B] mt-1">
+                                      {member.customerName}
+                                    </h3>
+                                    <div className="mt-1.5 text-sm text-stone-700 flex flex-wrap gap-x-4 gap-y-1">
+                                      {member.customerPhone && (
+                                        <span
+                                          className={`font-mono-tabular ${
+                                            member.preferredContact !== 'Email'
+                                              ? 'text-[#1E3A8A] font-medium'
+                                              : 'text-stone-600'
+                                          }`}
+                                        >
+                                          {member.customerPhone}
+                                        </span>
+                                      )}
+                                      {member.customerEmail && (
+                                        <a
+                                          href={`mailto:${member.customerEmail}`}
+                                          className="text-[#1E3A8A] hover:underline underline-offset-4 break-all"
+                                        >
+                                          {member.customerEmail}
+                                        </a>
+                                      )}
+                                      <span className="text-xs text-stone-500 self-center">
+                                        Preferred: {member.preferredContact}
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                    <select
+                                      aria-label={`Status for ${member.customerName}`}
+                                      disabled={savingId === member.id}
+                                      value={member.ownerStatus}
+                                      onChange={(e) =>
+                                        void handleRetainerStatusChange(
+                                          member,
+                                          e.target.value as RetainerEnrollmentStatus
+                                        )
+                                      }
+                                      className="px-3 py-1.5 text-xs font-medium text-[#18181B] bg-[#F7F5F0] border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                                    >
+                                      {RETAINER_STATUS_OPTIONS.map((st) => (
+                                        <option key={st} value={st}>
+                                          {st}
+                                        </option>
+                                      ))}
+                                    </select>
+
+                                    {confirmDeleteRetainerId === member.id ? (
+                                      <div className="inline-flex items-center gap-1.5">
+                                        <button
+                                          type="button"
+                                          disabled={savingId === member.id}
+                                          onClick={() => void handleDeleteRetainer(member)}
+                                          className="px-2.5 py-1.5 text-xs font-medium text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-lg"
+                                        >
+                                          Delete
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setConfirmDeleteRetainerId(null)}
+                                          className="px-2 py-1.5 text-xs font-medium text-stone-600"
+                                        >
+                                          Cancel
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        aria-label={`Remove ${member.customerName}`}
+                                        onClick={() => setConfirmDeleteRetainerId(member.id)}
+                                        className="p-2 text-stone-400 hover:text-[#B91C1C] rounded-lg transition-colors"
+                                      >
+                                        <Trash2 className="w-4 h-4" />
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {member.travelGoals && (
+                                  <div className="py-3 border-b border-[#EFECE4] text-sm text-stone-700">
+                                    <span className="text-[11px] uppercase tracking-wider text-stone-500 block mb-1">
+                                      Upcoming Trips / Goals
+                                    </span>
+                                    <p className="leading-relaxed">{member.travelGoals}</p>
+                                  </div>
+                                )}
+
+                                <div className="pt-3 flex flex-col sm:flex-row gap-2">
+                                  <textarea
+                                    rows={2}
+                                    value={noteValue}
+                                    onChange={(e) =>
+                                      setRetainerNoteDrafts((prev) => ({
+                                        ...prev,
+                                        [member.id]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="Add private invoice, onboarding, or member notes..."
+                                    className="flex-1 px-3.5 py-2 text-xs sm:text-sm text-[#18181B] bg-[#F7F5F0]/70 border border-[#D6CFC2] rounded-lg focus:outline-none focus:border-[#1E3A8A] focus:bg-white transition-colors"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={!noteDirty || savingId === member.id}
+                                    onClick={() => void handleSaveRetainerNotes(member)}
+                                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] hover:bg-[#172554] disabled:opacity-40 rounded-lg transition-colors whitespace-nowrap shrink-0 self-start sm:self-stretch"
+                                  >
+                                    <Save className="w-3.5 h-3.5" />
+                                    Save Note
+                                  </button>
+                                </div>
+                              </article>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
           {/* Filters */}
           <div className="mt-6 bg-white border border-[#E4DFD5] rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -952,19 +1492,6 @@ export function OwnerDashboardPage({
               ))}
             </div>
           </div>
-
-          {bannerMsg && (
-            <div className="mt-4 px-4 py-2.5 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-xs font-medium text-[#1E3A8A] flex items-center justify-between">
-              <span>{bannerMsg}</span>
-              <button
-                type="button"
-                onClick={() => setBannerMsg(null)}
-                className="underline underline-offset-4"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
 
           {/* Inquiries List */}
           <div className="mt-6 space-y-4">
@@ -1379,6 +1906,8 @@ export function OwnerDashboardPage({
               })
             )}
           </div>
+            </>
+          )}
         </div>
       )}
     </motion.div>

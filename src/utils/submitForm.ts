@@ -438,3 +438,90 @@ export async function publishOwnerWorkspaceUpdate(
     handleFirestoreError(error, OperationType.WRITE, liveUpdatePath);
   }
 }
+
+export interface RetainerSubmitPayload {
+  tierId: 'standby' | 'active' | 'office';
+  tierName: string;
+  billingCadence: 'monthly' | 'annual';
+  currency: 'CAD' | 'USD' | 'EUR' | 'GBP' | 'JPY' | 'HKD' | 'AUD';
+  priceCad: number;
+  customerName: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  preferredContact: 'Phone / Text' | 'WhatsApp' | 'Email';
+  travelGoals?: string;
+}
+
+const ALLOWED_RETAINER_TIERS = new Set(['standby', 'active', 'office']);
+const ALLOWED_CURRENCIES = new Set(['CAD', 'USD', 'EUR', 'GBP', 'JPY', 'HKD', 'AUD']);
+const ALLOWED_CONTACTS = new Set(['Phone / Text', 'WhatsApp', 'Email']);
+
+export async function submitRetainerEnrollment(
+  payload: RetainerSubmitPayload
+): Promise<{ referenceCode: string; enrollmentId: string }> {
+  const cleanName = payload.customerName.trim().slice(0, 100);
+  const cleanEmail = (payload.customerEmail || '').trim().slice(0, 160);
+  const cleanPhone = (payload.customerPhone || '').trim().slice(0, 60);
+  const preferredContact = ALLOWED_CONTACTS.has(payload.preferredContact)
+    ? payload.preferredContact
+    : 'Phone / Text';
+
+  if (!cleanName) {
+    throw new Error('Please enter your full name to continue.');
+  }
+  if (preferredContact === 'Email') {
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new Error('Please enter a valid email address.');
+    }
+  } else {
+    if (!cleanPhone) {
+      throw new Error(
+        preferredContact === 'WhatsApp'
+          ? 'Please enter your WhatsApp number.'
+          : 'Please enter your phone number.'
+      );
+    }
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new Error('Please enter a valid email address or leave it blank.');
+    }
+  }
+
+  const safeRef = `HKK-RET-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  const enrollmentId = makeFirestoreDocId(safeRef);
+  const path = `retainer_enrollments/${enrollmentId}`;
+
+  const tierId = ALLOWED_RETAINER_TIERS.has(payload.tierId) ? payload.tierId : 'active';
+  const billingCadence = payload.billingCadence === 'monthly' ? 'monthly' : 'annual';
+  const currency = ALLOWED_CURRENCIES.has(payload.currency) ? payload.currency : 'CAD';
+  const priceCad = Math.min(50000, Math.max(0, Math.round(payload.priceCad)));
+  const sourceHost =
+    typeof window !== 'undefined' && window.location?.host
+      ? window.location.host.slice(0, 80)
+      : 'web';
+
+  try {
+    await setDoc(doc(db, 'retainer_enrollments', enrollmentId), {
+      referenceCode: safeRef,
+      tierId,
+      tierName: payload.tierName.trim().slice(0, 60) || 'Active Traveler',
+      billingCadence,
+      currency,
+      priceCad,
+      customerName: cleanName,
+      customerEmail: cleanEmail,
+      customerPhone: cleanPhone,
+      preferredContact,
+      travelGoals: (payload.travelGoals || '').trim().slice(0, 1200),
+      ownerStatus: 'Pending Payment',
+      ownerNotes: '',
+      source: sourceHost,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+
+  return { referenceCode: safeRef, enrollmentId };
+}
+

@@ -380,5 +380,106 @@ service cloud.firestore {
 
       allow delete: if isValidId(statId) && statId == 'public' && isOwnerAdmin();
     }
+
+    function isValidRetainerEnrollment(data) {
+      return data.keys().hasAll([
+          'referenceCode',
+          'tierId',
+          'tierName',
+          'billingCadence',
+          'currency',
+          'priceCad',
+          'customerName',
+          'customerEmail',
+          'customerPhone',
+          'preferredContact',
+          'travelGoals',
+          'ownerStatus',
+          'ownerNotes',
+          'source',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'referenceCode',
+          'tierId',
+          'tierName',
+          'billingCadence',
+          'currency',
+          'priceCad',
+          'customerName',
+          'customerEmail',
+          'customerPhone',
+          'preferredContact',
+          'travelGoals',
+          'ownerStatus',
+          'ownerNotes',
+          'source',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.referenceCode is string
+        && data.referenceCode.size() >= 4
+        && data.referenceCode.size() <= 32
+        && data.referenceCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.tierId in ['standby', 'active', 'office']
+        && data.tierName is string
+        && data.tierName.size() >= 1
+        && data.tierName.size() <= 60
+        && data.billingCadence in ['monthly', 'annual']
+        && data.currency in ['CAD', 'USD', 'EUR', 'GBP', 'JPY', 'HKD', 'AUD']
+        && data.priceCad is int
+        && data.priceCad >= 0
+        && data.priceCad <= 50000
+        && data.customerName is string
+        && data.customerName.size() >= 1
+        && data.customerName.size() <= 100
+        && data.customerEmail is string
+        && data.customerEmail.size() <= 160
+        && data.customerPhone is string
+        && data.customerPhone.size() <= 60
+        && data.preferredContact in ['Phone / Text', 'WhatsApp', 'Email']
+        && data.travelGoals is string
+        && data.travelGoals.size() <= 1200
+        && data.ownerStatus in ['Pending Payment', 'Active', 'Paused', 'Cancelled']
+        && data.ownerNotes is string
+        && data.ownerNotes.size() <= 2000
+        && data.source is string
+        && data.source.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /retainer_enrollments/{enrollmentId} {
+      allow get: if isValidId(enrollmentId) && isOwnerAdmin();
+      allow list: if isOwnerAdmin();
+
+      allow create: if isValidId(enrollmentId)
+        && isValidRetainerEnrollment(incoming())
+        && (
+          (incoming().preferredContact == 'Email' && incoming().customerEmail.size() >= 1)
+          || (
+            (incoming().preferredContact == 'Phone / Text' || incoming().preferredContact == 'WhatsApp')
+            && incoming().customerPhone.size() >= 1
+          )
+        )
+        && incoming().ownerStatus == 'Pending Payment'
+        && incoming().ownerNotes == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(enrollmentId)
+        && isOwnerAdmin()
+        && isValidRetainerEnrollment(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'ownerStatus',
+          'ownerNotes',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(enrollmentId) && isOwnerAdmin();
+    }
   }
 }

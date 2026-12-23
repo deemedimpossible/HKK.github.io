@@ -420,7 +420,7 @@ export function InquiryWizard({
       <div className="p-6 sm:p-8">
         <AnimatePresence mode="wait">
           <motion.div
-            key={`${step}-${form.flightBooked}-${form.firstTime}`}
+            key={step === 1 ? 'step-1' : `${step}-${form.flightBooked}-${form.firstTime}`}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
@@ -443,55 +443,94 @@ export function InquiryWizard({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6 items-stretch">
                   <button
                     type="button"
+                    aria-pressed={form.flightBooked === 'Yes'}
                     onClick={() => handleSelectFlight('Yes')}
-                    className={`group w-full flex flex-col text-left rounded-xl border overflow-hidden transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] ${
+                    className={`group w-full flex flex-col text-left rounded-xl border-2 overflow-hidden transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] ${
                       form.flightBooked === 'Yes'
-                        ? 'border-[#1E3A8A] ring-2 ring-[#1E3A8A]/20 bg-[#EFF6FF]/40'
-                        : 'border-[#E4DFD5] hover:border-stone-400 bg-white'
+                        ? 'border-[#1E3A8A] ring-4 ring-[#1E3A8A]/15 bg-[#EFF6FF] shadow-md -translate-y-0.5'
+                        : form.flightBooked === 'No'
+                          ? 'border-[#E4DFD5] bg-white opacity-60 hover:opacity-100 hover:border-stone-400'
+                          : 'border-[#E4DFD5] hover:border-stone-400 bg-white'
                     }`}
                   >
                     <div
-                      className="w-full p-4 sm:p-5 bg-[#F7F5F0] border-b border-[#E4DFD5]"
+                      className={`w-full p-4 sm:p-5 border-b transition-colors duration-200 ${
+                        form.flightBooked === 'Yes'
+                          ? 'bg-[#DBEAFE]/70 border-[#93C5FD]'
+                          : 'bg-[#F7F5F0] border-[#E4DFD5]'
+                      }`}
                       aria-hidden="true"
                     >
-                      <div className="w-full rounded-xl bg-white border border-[#E4DFD5] shadow-[0_1px_2px_rgba(24,24,27,0.04)] px-5 py-5 group-hover:-translate-y-0.5 transition-transform duration-300">
+                      <div
+                        className={`w-full rounded-xl bg-white border px-5 py-5 transition-all duration-200 ${
+                          form.flightBooked === 'Yes'
+                            ? 'border-[#1E3A8A]/45 shadow-sm'
+                            : 'border-[#E4DFD5] shadow-[0_1px_2px_rgba(24,24,27,0.04)] group-hover:-translate-y-0.5'
+                        }`}
+                      >
                         <div className="flex items-center justify-between gap-3 w-full">
                           <span className="font-mono-tabular text-xl sm:text-2xl font-semibold text-[#18181B] tracking-tight shrink-0">
                             HOME
                           </span>
 
                           <div className="flex-1 min-w-[44px] relative flex items-center justify-center h-9">
-                            <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t-2 border-[#1E3A8A]/35" />
-                            <div className="relative z-10 w-9 h-9 rounded-full bg-[#EFF6FF] border border-[#1E3A8A] flex items-center justify-center">
-                              <Plane className="w-4 h-4 text-[#1E3A8A]" />
+                            <div
+                              className={`absolute inset-x-0 top-1/2 -translate-y-1/2 border-t-2 transition-colors duration-200 ${
+                                form.flightBooked === 'Yes'
+                                  ? 'border-[#1E3A8A]'
+                                  : 'border-[#1E3A8A]/30'
+                              }`}
+                            />
+                            <div
+                              className={`relative z-10 w-9 h-9 rounded-full border flex items-center justify-center transition-colors duration-200 ${
+                                form.flightBooked === 'Yes'
+                                  ? 'bg-[#1E3A8A] border-[#1E3A8A] text-white shadow-sm'
+                                  : 'bg-[#EFF6FF] border-[#1E3A8A]/60 text-[#1E3A8A]'
+                              }`}
+                            >
+                              <Plane className="w-4 h-4" />
                             </div>
                           </div>
 
-                          <span className="font-mono-tabular text-xl sm:text-2xl font-semibold text-[#1E3A8A] tracking-tight shrink-0">
+                          <span
+                            className={`font-mono-tabular text-xl sm:text-2xl font-semibold tracking-tight shrink-0 transition-colors duration-200 ${
+                              form.flightBooked === 'Yes' ? 'text-[#1E3A8A]' : 'text-stone-600'
+                            }`}
+                          >
                             DEST
                           </span>
                         </div>
 
                         <div className="mt-4 pt-3.5 border-t border-dashed border-[#D6CFC2] flex items-center justify-center">
-                          <span className="inline-block px-3 py-1 rounded border-2 border-dashed border-[#1E3A8A]/70 bg-[#EFF6FF]/70 text-[#1E3A8A] font-mono-tabular text-xs font-semibold tracking-wider uppercase -rotate-1">
-                            Flight Logged
+                          <span
+                            className={`inline-block px-3 py-1 rounded border-2 font-mono-tabular text-xs font-semibold tracking-wider uppercase -rotate-1 transition-colors duration-200 ${
+                              form.flightBooked === 'Yes'
+                                ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white'
+                                : 'border-dashed border-[#1E3A8A]/60 bg-[#EFF6FF]/70 text-[#1E3A8A]'
+                            }`}
+                          >
+                            {form.flightBooked === 'Yes' ? 'Selected · Flight Logged' : 'Flight Logged'}
                           </span>
                         </div>
                       </div>
                     </div>
                     <div className="w-full p-5 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-lg font-semibold text-[#18181B]">
+                        <span
+                          className={`text-lg font-semibold transition-colors duration-200 ${
+                            form.flightBooked === 'Yes' ? 'text-[#1E3A8A]' : 'text-[#18181B]'
+                          }`}
+                        >
                           Yes, flight is booked
                         </span>
                         <span
-                          className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                          className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors duration-200 ${
                             form.flightBooked === 'Yes'
-                              ? 'bg-[#1E3A8A] border-[#1E3A8A] text-white'
-                              : 'border-stone-300'
+                              ? 'bg-[#1E3A8A] border-[#1E3A8A] text-white shadow-sm'
+                              : 'border-stone-300 bg-white'
                           }`}
                         >
-                          {form.flightBooked === 'Yes' && <Check className="w-3 h-3" />}
+                          {form.flightBooked === 'Yes' && <Check className="w-3.5 h-3.5 stroke-[2.75]" />}
                         </span>
                       </div>
                       <p className="text-sm text-stone-600 mt-1.5 leading-relaxed">
@@ -503,55 +542,98 @@ export function InquiryWizard({
 
                   <button
                     type="button"
+                    aria-pressed={form.flightBooked === 'No'}
                     onClick={() => handleSelectFlight('No')}
-                    className={`group w-full flex flex-col text-left rounded-xl border overflow-hidden transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] ${
+                    className={`group w-full flex flex-col text-left rounded-xl border-2 overflow-hidden transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] ${
                       form.flightBooked === 'No'
-                        ? 'border-[#1E3A8A] ring-2 ring-[#1E3A8A]/20 bg-[#EFF6FF]/40'
-                        : 'border-[#E4DFD5] hover:border-stone-400 bg-white'
+                        ? 'border-[#1E3A8A] ring-4 ring-[#1E3A8A]/15 bg-[#EFF6FF] shadow-md -translate-y-0.5'
+                        : form.flightBooked === 'Yes'
+                          ? 'border-[#E4DFD5] bg-white opacity-60 hover:opacity-100 hover:border-stone-400'
+                          : 'border-[#E4DFD5] hover:border-stone-400 bg-white'
                     }`}
                   >
                     <div
-                      className="w-full p-4 sm:p-5 bg-[#F7F5F0] border-b border-[#E4DFD5]"
+                      className={`w-full p-4 sm:p-5 border-b transition-colors duration-200 ${
+                        form.flightBooked === 'No'
+                          ? 'bg-[#DBEAFE]/70 border-[#93C5FD]'
+                          : 'bg-[#F7F5F0] border-[#E4DFD5]'
+                      }`}
                       aria-hidden="true"
                     >
-                      <div className="w-full rounded-xl bg-white border border-[#E4DFD5] shadow-[0_1px_2px_rgba(24,24,27,0.04)] px-5 py-5 group-hover:-translate-y-0.5 transition-transform duration-300">
+                      <div
+                        className={`w-full rounded-xl bg-white border px-5 py-5 transition-all duration-200 ${
+                          form.flightBooked === 'No'
+                            ? 'border-[#1E3A8A]/45 shadow-sm'
+                            : 'border-[#E4DFD5] shadow-[0_1px_2px_rgba(24,24,27,0.04)] group-hover:-translate-y-0.5'
+                        }`}
+                      >
                         <div className="flex items-center justify-between gap-3 w-full">
-                          <span className="font-mono-tabular text-xl sm:text-2xl font-semibold text-stone-500 tracking-tight shrink-0">
+                          <span
+                            className={`font-mono-tabular text-xl sm:text-2xl font-semibold tracking-tight shrink-0 transition-colors duration-200 ${
+                              form.flightBooked === 'No' ? 'text-[#18181B]' : 'text-stone-500'
+                            }`}
+                          >
                             PLAN
                           </span>
 
                           <div className="flex-1 min-w-[44px] relative flex items-center justify-center h-9">
-                            <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t-2 border-dashed border-[#D6CFC2]" />
-                            <div className="relative z-10 w-9 h-9 rounded-full bg-[#F7F5F0] border border-stone-400 flex items-center justify-center">
-                              <Compass className="w-4 h-4 text-stone-600" />
+                            <div
+                              className={`absolute inset-x-0 top-1/2 -translate-y-1/2 border-t-2 transition-colors duration-200 ${
+                                form.flightBooked === 'No'
+                                  ? 'border-[#1E3A8A]'
+                                  : 'border-dashed border-[#D6CFC2]'
+                              }`}
+                            />
+                            <div
+                              className={`relative z-10 w-9 h-9 rounded-full border flex items-center justify-center transition-colors duration-200 ${
+                                form.flightBooked === 'No'
+                                  ? 'bg-[#1E3A8A] border-[#1E3A8A] text-white shadow-sm'
+                                  : 'bg-[#F7F5F0] border-stone-400 text-stone-600'
+                              }`}
+                            >
+                              <Compass className="w-4 h-4" />
                             </div>
                           </div>
 
-                          <span className="font-mono-tabular text-xl sm:text-2xl font-semibold text-stone-400 tracking-tight shrink-0">
+                          <span
+                            className={`font-mono-tabular text-xl sm:text-2xl font-semibold tracking-tight shrink-0 transition-colors duration-200 ${
+                              form.flightBooked === 'No' ? 'text-[#1E3A8A]' : 'text-stone-400'
+                            }`}
+                          >
                             TBD
                           </span>
                         </div>
 
                         <div className="mt-4 pt-3.5 border-t border-dashed border-[#D6CFC2] flex items-center justify-center">
-                          <span className="inline-block px-3 py-1 rounded border-2 border-dashed border-stone-400/80 bg-[#F7F5F0] text-stone-700 font-mono-tabular text-xs font-semibold tracking-wider uppercase rotate-1">
-                            Open Horizon
+                          <span
+                            className={`inline-block px-3 py-1 rounded border-2 font-mono-tabular text-xs font-semibold tracking-wider uppercase rotate-1 transition-colors duration-200 ${
+                              form.flightBooked === 'No'
+                                ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white'
+                                : 'border-dashed border-stone-400/80 bg-[#F7F5F0] text-stone-700'
+                            }`}
+                          >
+                            {form.flightBooked === 'No' ? 'Selected · Open Horizon' : 'Open Horizon'}
                           </span>
                         </div>
                       </div>
                     </div>
                     <div className="w-full p-5 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-lg font-semibold text-[#18181B]">
+                        <span
+                          className={`text-lg font-semibold transition-colors duration-200 ${
+                            form.flightBooked === 'No' ? 'text-[#1E3A8A]' : 'text-[#18181B]'
+                          }`}
+                        >
                           No flight booked yet
                         </span>
                         <span
-                          className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                          className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors duration-200 ${
                             form.flightBooked === 'No'
-                              ? 'bg-[#1E3A8A] border-[#1E3A8A] text-white'
-                              : 'border-stone-300'
+                              ? 'bg-[#1E3A8A] border-[#1E3A8A] text-white shadow-sm'
+                              : 'border-stone-300 bg-white'
                           }`}
                         >
-                          {form.flightBooked === 'No' && <Check className="w-3 h-3" />}
+                          {form.flightBooked === 'No' && <Check className="w-3.5 h-3.5 stroke-[2.75]" />}
                         </span>
                       </div>
                       <p className="text-sm text-stone-600 mt-1.5 leading-relaxed">
@@ -560,6 +642,22 @@ export function InquiryWizard({
                     </div>
                   </button>
                 </div>
+
+                {form.flightBooked && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.16 }}
+                    className="mt-4 px-4 py-2.5 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] flex items-center gap-2 text-xs font-medium text-[#1E3A8A]"
+                  >
+                    <Check className="w-4 h-4 shrink-0" />
+                    <span>
+                      {form.flightBooked === 'Yes'
+                        ? 'Flight booked path selected — click Continue to enter your destination and flight dates.'
+                        : 'No flight yet path selected — click Continue to share your destination, travel month, and trip length.'}
+                    </span>
+                  </motion.div>
+                )}
               </div>
             )}
 

@@ -15,6 +15,7 @@ import {
 import { motion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { normalizeWorkspace, type SubmittedRequest } from '../data/requestHistory';
+import { getRetainerTierById, type SavedRetainerEnrollment } from '../data/retainers';
 import {
   BUDGET_TIERS,
   calculateNightCount,
@@ -27,8 +28,10 @@ import {
 } from '../data/travelForm';
 import {
   DEFAULT_CAD_RATES,
+  formatCurrencyValue,
   formatRawBudgetValue,
   formatTierDisplay,
+  roundNiceCurrencyAmount,
   type CurrencyCode,
 } from '../utils/currency';
 import { playPassportStamp, playSoftClick } from '../utils/sound';
@@ -41,10 +44,13 @@ interface MyRequestsPageProps {
   soundEnabled: boolean;
   currency?: CurrencyCode;
   exchangeRates?: Record<CurrencyCode, number>;
+  retainerEnrollment?: SavedRetainerEnrollment | null;
   onUpdateRequest: (updated: SubmittedRequest) => void;
   onDeleteRequest: (id: string) => void;
   onLoadInWizard: (req: SubmittedRequest) => void;
   onProceedWithDates?: (startYmd: string, endYmd: string, req?: SubmittedRequest) => void;
+  onOpenPricing?: () => void;
+  onRemoveRetainer?: () => void;
   onStartNewInquiry: () => void;
   onBackHome: () => void;
 }
@@ -160,10 +166,13 @@ export function MyRequestsPage({
   soundEnabled,
   currency = 'CAD',
   exchangeRates = DEFAULT_CAD_RATES,
+  retainerEnrollment = null,
   onUpdateRequest,
   onDeleteRequest,
   onLoadInWizard,
   onProceedWithDates,
+  onOpenPricing,
+  onRemoveRetainer,
   onStartNewInquiry,
   onBackHome,
 }: MyRequestsPageProps) {
@@ -177,6 +186,7 @@ export function MyRequestsPage({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
+  const [confirmRemoveRetainer, setConfirmRemoveRetainer] = useState<boolean>(false);
 
   const defaultUpcomingTripId = useMemo(
     () => findMostRecentUpcomingTripId(requests),
@@ -463,6 +473,138 @@ export function MyRequestsPage({
             <X className="w-4 h-4" />
           </button>
         </div>
+      )}
+
+      {/* Selected Concierge Retainer Membership */}
+      {retainerEnrollment ? (() => {
+        const tier = getRetainerTierById(retainerEnrollment.tierId);
+        const formattedPrice =
+          currency === 'CAD'
+            ? `CA$${Math.round(retainerEnrollment.priceCad).toLocaleString('en-US')}`
+            : formatCurrencyValue(
+                roundNiceCurrencyAmount(retainerEnrollment.priceCad, currency, exchangeRates),
+                currency
+              );
+        const submittedDate = new Date(retainerEnrollment.submittedAt).toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        });
+        return (
+          <section
+            aria-label="Selected concierge retainer tier"
+            className="mt-6 bg-white border border-[#1E3A8A]/35 rounded-2xl shadow-sm overflow-hidden"
+          >
+            <div className="px-6 py-4 bg-[#EFF6FF]/75 border-b border-dashed border-[#BFDBFE] flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="font-mono-tabular text-[11px] uppercase tracking-[0.14em] text-[#1E3A8A]">
+                  Concierge Retainer · {retainerEnrollment.referenceCode}
+                </div>
+                <h2 className="font-display text-2xl font-medium text-[#18181B] mt-0.5">
+                  {tier.index}. {retainerEnrollment.tierName}
+                </h2>
+              </div>
+              <div className="text-left sm:text-right">
+                <div className="font-mono-tabular text-xl font-semibold text-[#1E3A8A]">
+                  {formattedPrice}
+                  <span className="text-xs font-normal text-stone-600">
+                    {retainerEnrollment.billingCadence === 'annual' ? ' / year' : ' / month'}
+                  </span>
+                </div>
+                <div className="text-xs text-stone-600">
+                  {retainerEnrollment.status} · Selected {submittedDate}
+                </div>
+              </div>
+            </div>
+
+            <div className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <dl className="grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-2 text-xs">
+                <div>
+                  <dt className="text-stone-500">Member</dt>
+                  <dd className="font-medium text-[#18181B] mt-0.5">
+                    {retainerEnrollment.customerName}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-stone-500">Contact</dt>
+                  <dd className="font-medium text-[#18181B] mt-0.5 break-all">
+                    {(retainerEnrollment.preferredContact === 'Email'
+                      ? [retainerEnrollment.customerEmail, retainerEnrollment.customerPhone]
+                      : [retainerEnrollment.customerPhone, retainerEnrollment.customerEmail]
+                    )
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-stone-500">Billing Cycle</dt>
+                  <dd className="font-medium text-[#18181B] mt-0.5">
+                    {retainerEnrollment.billingCadence === 'annual'
+                      ? 'Annual (2 months free)'
+                      : 'Monthly'}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {onOpenPricing && (
+                  <button
+                    type="button"
+                    onClick={onOpenPricing}
+                    className="px-3.5 py-2 text-xs font-medium text-[#1E3A8A] bg-[#EFF6FF] hover:bg-[#DBEAFE] border border-[#BFDBFE] rounded-lg transition-colors whitespace-nowrap"
+                  >
+                    Change Tier
+                  </button>
+                )}
+                {onRemoveRetainer &&
+                  (confirmRemoveRetainer ? (
+                    <div className="inline-flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onRemoveRetainer();
+                          setConfirmRemoveRetainer(false);
+                        }}
+                        className="px-3 py-2 text-xs font-medium text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-lg transition-colors whitespace-nowrap"
+                      >
+                        Confirm Remove
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRemoveRetainer(false)}
+                        className="px-3 py-2 text-xs font-medium text-stone-600 hover:text-[#18181B]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmRemoveRetainer(true)}
+                      className="px-3 py-2 text-xs font-medium text-stone-500 hover:text-[#B91C1C] transition-colors whitespace-nowrap"
+                    >
+                      Remove
+                    </button>
+                  ))}
+              </div>
+            </div>
+          </section>
+        );
+      })() : (
+        onOpenPricing && (
+          <div className="mt-6 px-5 py-3.5 rounded-xl bg-white border border-[#E4DFD5] flex flex-wrap items-center justify-between gap-3 text-xs text-stone-600">
+            <span>
+              Want year-round hotel checks, calendar sync, and member pricing on every trip?
+            </span>
+            <button
+              type="button"
+              onClick={onOpenPricing}
+              className="font-medium text-[#1E3A8A] hover:text-[#172554] underline underline-offset-4 whitespace-nowrap"
+            >
+              View Concierge Retainers
+            </button>
+          </div>
+        )
       )}
 
       {/* Filter & Search Bar when requests exist */}

@@ -7,8 +7,6 @@ import {
   Pencil,
   Plane,
   Sparkles,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -19,12 +17,22 @@ import { ConfettiCanvas } from './components/ConfettiCanvas';
 import { InquiryWizard } from './components/InquiryWizard';
 import { MyRequestsPage } from './components/MyRequestsPage';
 import { OwnerDashboardPage } from './components/OwnerDashboardPage';
+import { PricingPage } from './components/PricingPage';
+import { RetainerCheckoutPage } from './components/RetainerCheckoutPage';
 import {
   createRequestId,
   loadSubmittedRequests,
   saveSubmittedRequests,
   type SubmittedRequest,
 } from './data/requestHistory';
+import {
+  clearSavedRetainer,
+  loadSavedRetainer,
+  saveRetainerLocally,
+  type BillingCadence,
+  type RetainerTierId,
+  type SavedRetainerEnrollment,
+} from './data/retainers';
 import { INITIAL_FORM_STATE, type TravelFormState } from './data/travelForm';
 import { auth, googleProvider, OWNER_ADMIN_EMAIL } from './firebase';
 import {
@@ -43,7 +51,7 @@ import {
   type PublicSiteStats,
 } from './utils/submitForm';
 
-type AppPage = 'form' | 'about' | 'trips' | 'owner';
+type AppPage = 'form' | 'pricing' | 'checkout' | 'about' | 'trips' | 'owner';
 
 const HERO_PHOTOS = [
   {
@@ -80,6 +88,8 @@ const HERO_PHOTOS = [
 
 function resolvePageFromHash(): AppPage {
   if (typeof window === 'undefined') return 'form';
+  if (window.location.hash === '#pricing' || window.location.hash === '#rates') return 'pricing';
+  if (window.location.hash === '#checkout') return 'checkout';
   if (window.location.hash === '#about') return 'about';
   if (window.location.hash === '#trips' || window.location.hash === '#requests') return 'trips';
   if (window.location.hash === '#owner' || window.location.hash === '#admin') return 'owner';
@@ -90,11 +100,16 @@ export default function App() {
   const [page, setPage] = useState<AppPage>(() => resolvePageFromHash());
   const [form, setForm] = useState<TravelFormState>(INITIAL_FORM_STATE);
   const [step, setStep] = useState<number>(1);
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const soundEnabled = true;
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
   const [editingRequestId, setEditingRequestId] = useState<string | null>(null);
   const [confettiKey, setConfettiKey] = useState<number>(0);
   const [requests, setRequests] = useState<SubmittedRequest[]>(() => loadSubmittedRequests());
+  const [checkoutTierId, setCheckoutTierId] = useState<RetainerTierId>('active');
+  const [checkoutCadence, setCheckoutCadence] = useState<BillingCadence>('annual');
+  const [myRetainer, setMyRetainer] = useState<SavedRetainerEnrollment | null>(() =>
+    loadSavedRetainer()
+  );
   const [authUser, setAuthUser] = useState<User | null>(auth.currentUser);
   const [currency, setCurrency] = useState<CurrencyCode>(
     () => loadSavedCurrencyPreference() ?? detectInitialCurrencyFromLocale()
@@ -182,6 +197,9 @@ export default function App() {
     setPage('form');
     if (typeof window !== 'undefined') {
       if (
+        window.location.hash === '#pricing' ||
+        window.location.hash === '#rates' ||
+        window.location.hash === '#checkout' ||
         window.location.hash === '#about' ||
         window.location.hash === '#trips' ||
         window.location.hash === '#requests' ||
@@ -202,9 +220,17 @@ export default function App() {
     }
   };
 
-  const openPage = (target: 'about' | 'trips' | 'owner') => {
+  const openPage = (target: 'pricing' | 'checkout' | 'about' | 'trips' | 'owner') => {
     const targetHash =
-      target === 'about' ? '#about' : target === 'trips' ? '#trips' : '#owner';
+      target === 'pricing'
+        ? '#pricing'
+        : target === 'checkout'
+          ? '#checkout'
+          : target === 'about'
+            ? '#about'
+            : target === 'trips'
+              ? '#trips'
+              : '#owner';
     setPage(target);
     if (typeof window !== 'undefined') {
       if (window.location.hash !== targetHash) {
@@ -212,6 +238,22 @@ export default function App() {
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+  };
+
+  const handleSelectRetainer = (tierId: RetainerTierId, cadence: BillingCadence) => {
+    setCheckoutTierId(tierId);
+    setCheckoutCadence(cadence);
+    openPage('checkout');
+  };
+
+  const handleCompleteRetainerEnrollment = (enrollment: SavedRetainerEnrollment) => {
+    saveRetainerLocally(enrollment);
+    setMyRetainer(enrollment);
+  };
+
+  const handleRemoveRetainer = () => {
+    clearSavedRetainer();
+    setMyRetainer(null);
   };
 
   const progressRatio = useMemo(() => {
@@ -428,16 +470,6 @@ export default function App() {
               Travel Form
             </a>
             <a
-              href="#your-pass"
-              onClick={(e) => {
-                e.preventDefault();
-                navigateToFormSection('#your-pass');
-              }}
-              className="hover:text-[#18181B] transition-colors whitespace-nowrap shrink-0"
-            >
-              Boarding Pass
-            </a>
-            <a
               href="#trips"
               onClick={(e) => {
                 e.preventDefault();
@@ -450,6 +482,20 @@ export default function App() {
               }`}
             >
               {requests.length > 0 ? `My Trips (${requests.length})` : 'My Trips'}
+            </a>
+            <a
+              href="#pricing"
+              onClick={(e) => {
+                e.preventDefault();
+                openPage('pricing');
+              }}
+              className={`hover:text-[#18181B] transition-colors whitespace-nowrap shrink-0 ${
+                page === 'pricing' || page === 'checkout'
+                  ? 'text-[#1E3A8A] underline underline-offset-4'
+                  : ''
+              }`}
+            >
+              Pricing
             </a>
             <a
               href="#about"
@@ -548,7 +594,26 @@ export default function App() {
       </header>
 
       <main id="top" className="flex-1">
-        {page === 'about' ? (
+        {page === 'pricing' ? (
+          <PricingPage
+            currency={currency}
+            exchangeRates={exchangeRates}
+            onSelectRetainer={handleSelectRetainer}
+            onStartInquiry={() => navigateToFormSection('#inquiry-studio')}
+            onBackHome={() => navigateToFormSection('#top')}
+          />
+        ) : page === 'checkout' ? (
+          <RetainerCheckoutPage
+            initialTierId={checkoutTierId}
+            initialCadence={checkoutCadence}
+            currency={currency}
+            exchangeRates={exchangeRates}
+            soundEnabled={soundEnabled}
+            onCompleteEnrollment={handleCompleteRetainerEnrollment}
+            onBackToPricing={() => openPage('pricing')}
+            onViewMyTrips={() => openPage('trips')}
+          />
+        ) : page === 'about' ? (
           <AboutUsPage
             onStartInquiry={() => navigateToFormSection('#inquiry-studio')}
             onBackHome={() => navigateToFormSection('#top')}
@@ -567,10 +632,13 @@ export default function App() {
             soundEnabled={soundEnabled}
             currency={currency}
             exchangeRates={exchangeRates}
+            retainerEnrollment={myRetainer}
             onUpdateRequest={handleUpdateRequest}
             onDeleteRequest={handleDeleteRequest}
             onLoadInWizard={handleLoadInWizard}
             onProceedWithDates={handleProceedWithDates}
+            onOpenPricing={() => openPage('pricing')}
+            onRemoveRetainer={handleRemoveRetainer}
             onStartNewInquiry={handleStartNewInquiry}
             onBackHome={() => navigateToFormSection('#top')}
           />
@@ -611,6 +679,13 @@ export default function App() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => openPage('pricing')}
+                      className="md:hidden inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-[#18181B] bg-white hover:bg-[#EDE9E0] border border-[#E4DFD5] rounded-lg transition-colors whitespace-nowrap"
+                    >
+                      Pricing
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => openPage('about')}
                       className="md:hidden inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-[#18181B] bg-white hover:bg-[#EDE9E0] border border-[#E4DFD5] rounded-lg transition-colors whitespace-nowrap"
                     >
@@ -625,18 +700,6 @@ export default function App() {
                         Owner Dashboard
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => setSoundEnabled((s) => !s)}
-                      className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-medium text-stone-700 hover:text-[#18181B] bg-white border border-[#E4DFD5] rounded-lg transition-colors whitespace-nowrap"
-                    >
-                      {soundEnabled ? (
-                        <Volume2 className="w-4 h-4 text-[#1E3A8A]" />
-                      ) : (
-                        <VolumeX className="w-4 h-4 text-stone-400" />
-                      )}
-                      {soundEnabled ? 'Stamp Sound On' : 'Stamp Sound Muted'}
-                    </button>
                   </div>
                 </div>
 
@@ -947,6 +1010,13 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={() => openPage('pricing')}
+              className="hover:text-[#18181B] underline underline-offset-4 transition-colors"
+            >
+              Pricing
+            </button>
+            <button
+              type="button"
               onClick={() => openPage('about')}
               className="hover:text-[#18181B] underline underline-offset-4 transition-colors"
             >
@@ -983,14 +1053,6 @@ export default function App() {
                 Owner Sign In
               </button>
             )}
-            <a
-              href="https://forms.gle/r4gAQt6P3iyLBBjs9"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-[#18181B] underline underline-offset-4 transition-colors"
-            >
-              Original Google Form
-            </a>
           </div>
         </div>
       </footer>

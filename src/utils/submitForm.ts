@@ -36,6 +36,7 @@ export interface TravelSubmitPayload {
   missed?: string;
   excitedFor?: string;
   additionalInfo?: string;
+  selectedPlan?: string;
 }
 
 function makeReferenceCode(): string {
@@ -208,6 +209,7 @@ export async function submitTravelInquiry(
     missed: (payload.missed || '').trim().slice(0, 1200),
     excitedFor: (payload.excitedFor || '').trim().slice(0, 1200),
     additionalInfo: (payload.additionalInfo || '').trim().slice(0, 1500),
+    selectedPlan: (payload.selectedPlan || '').trim().slice(0, 60),
     googleFormStatus,
     ownerStatus: 'New' as const,
     ownerNotes: '',
@@ -524,4 +526,31 @@ export async function submitRetainerEnrollment(
 
   return { referenceCode: safeRef, enrollmentId };
 }
+
+export async function submitInquiryPlanSelection(
+  referenceCode: string,
+  selectedPlan: string
+): Promise<void> {
+  const safeRef = sanitizeSafeRef(referenceCode);
+  const cleanPlan = selectedPlan.trim().slice(0, 60);
+  if (!cleanPlan) return;
+  const selectionId = makeFirestoreDocId(safeRef);
+  const path = `inquiry_plan_selections/${selectionId}`;
+  const sourceHost =
+    typeof window !== 'undefined' && window.location?.host
+      ? window.location.host.slice(0, 80)
+      : 'web';
+
+  try {
+    await setDoc(doc(db, 'inquiry_plan_selections', selectionId), {
+      referenceCode: safeRef,
+      selectedPlan: cleanPlan,
+      source: sourceHost,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
 

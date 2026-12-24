@@ -90,6 +90,11 @@
           "description": "Optional additional information, preferences, or concerns shared by the traveler.",
           "maxLength": 1500
         },
+        "selectedPlan": {
+          "type": "string",
+          "description": "Optional single-trip pricing tier selected by the traveler from the Pricing page (e.g., Trip Consultation, Complete Trip, Full Concierge).",
+          "maxLength": 60
+        },
         "googleFormStatus": {
           "type": "string",
           "enum": ["synced", "unverified", "unavailable"],
@@ -478,6 +483,42 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "InquiryPlanSelection": {
+      "title": "InquiryPlanSelection",
+      "description": "A post-submission pricing tier selection linked to a submitted inquiry referenceCode with no PII.",
+      "type": "object",
+      "properties": {
+        "referenceCode": {
+          "type": "string",
+          "description": "Associated concierge inquiry reference code.",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "selectedPlan": {
+          "type": "string",
+          "description": "Pricing tier chosen by the traveler after submitting the form.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "source": {
+          "type": "string",
+          "description": "Origin host where the tier selection occurred.",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the tier was selected."
+        }
+      },
+      "required": [
+        "referenceCode",
+        "selectedPlan",
+        "source",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -510,6 +551,12 @@
         "$ref": "#/entities/RetainerEnrollment"
       },
       "description": "Publicly submittable retainer checkout dropbox; readable, queryable, updatable, and deletable exclusively by kevin.kwok24@gmail.com."
+    },
+    "/inquiry_plan_selections/{selectionId}": {
+      "schema": {
+        "$ref": "#/entities/InquiryPlanSelection"
+      },
+      "description": "Append-only post-booking pricing tier selections linked by referenceCode; publicly creatable, readable/deletable exclusively by kevin.kwok24@gmail.com."
     }
   }
 }

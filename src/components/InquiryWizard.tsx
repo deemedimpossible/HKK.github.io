@@ -45,12 +45,14 @@ interface InquiryWizardProps {
   soundEnabled: boolean;
   submittedRef: string | null;
   editingRequestId?: string | null;
+  tierJustSelected?: boolean;
   currency?: CurrencyCode;
   exchangeRates?: Record<CurrencyCode, number>;
   onChangeForm: (updater: (prev: TravelFormState) => TravelFormState) => void;
   onStepChange: (nextStep: number) => void;
   onSubmitted: (referenceCode: string) => void;
   onViewRequests?: () => void;
+  onOpenPricing?: () => void;
   onReset: () => void;
 }
 
@@ -60,12 +62,14 @@ export function InquiryWizard({
   soundEnabled,
   submittedRef,
   editingRequestId,
+  tierJustSelected = false,
   currency = 'CAD',
   exchangeRates = DEFAULT_CAD_RATES,
   onChangeForm,
   onStepChange,
   onSubmitted,
   onViewRequests,
+  onOpenPricing,
   onReset,
 }: InquiryWizardProps) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -181,21 +185,30 @@ export function InquiryWizard({
     playSoftClick(soundEnabled);
     setSpinning(true);
 
+    const currentDest = form.destination.trim().toLowerCase();
+    const landingCandidates = DESTINATION_IDEAS.filter(
+      (idea) => idea.city.toLowerCase() !== currentDest
+    );
+    const pool = landingCandidates.length > 0 ? landingCandidates : DESTINATION_IDEAS;
+    const finalPick = pool[Math.floor(Math.random() * pool.length)];
+
     let ticks = 0;
     const maxTicks = 9;
     spinTimerRef.current = window.setInterval(() => {
       ticks++;
-      const randomIdea =
-        DESTINATION_IDEAS[Math.floor(Math.random() * DESTINATION_IDEAS.length)];
-      onChangeForm((prev) => ({ ...prev, destination: randomIdea.city }));
       if (ticks >= maxTicks) {
+        onChangeForm((prev) => ({ ...prev, destination: finalPick.city }));
         if (spinTimerRef.current !== null) {
           window.clearInterval(spinTimerRef.current);
           spinTimerRef.current = null;
         }
         setSpinning(false);
         playSoftClick(soundEnabled);
+        return;
       }
+      const randomIdea =
+        DESTINATION_IDEAS[Math.floor(Math.random() * DESTINATION_IDEAS.length)];
+      onChangeForm((prev) => ({ ...prev, destination: randomIdea.city }));
     }, 55);
   };
 
@@ -246,6 +259,7 @@ export function InquiryWizard({
               duration: form.duration,
               budget: form.budget,
               additionalInfo: (form.additionalInfo || '').trim(),
+              selectedPlan: (form.selectedPlan || '').trim(),
             }
           : {
               flightBooked: 'Yes' as const,
@@ -261,6 +275,7 @@ export function InquiryWizard({
               missed: form.firstTime === 'No' ? form.missed.trim() : '',
               excitedFor: form.firstTime === 'Yes' ? joinTripleNotes(form.excitedFor) : '',
               additionalInfo: (form.additionalInfo || '').trim(),
+              selectedPlan: (form.selectedPlan || '').trim(),
             };
 
       const data = await submitTravelInquiry(payload);
@@ -302,11 +317,53 @@ export function InquiryWizard({
           recorded directly in our concierge intake queue.
         </p>
 
-        <div className="mt-8 pt-6 border-t border-[#EFECE4] grid grid-cols-1 sm:grid-cols-3 gap-6 text-sm">
+        <div className="mt-6 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] px-5 py-4 space-y-2">
+          {tierJustSelected && form.selectedPlan && (
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#1E3A8A] pb-2 border-b border-[#BFDBFE]">
+              <Check className="w-4 h-4 shrink-0" />
+              <span>
+                Updated on your confirmation: <strong className="text-[#18181B]">{form.selectedPlan}</strong> — no payment required at this time.
+              </span>
+            </div>
+          )}
+          <p className="text-sm font-semibold text-[#1E3A8A]">
+            We&apos;ll be in contact with you within 1 business day.
+          </p>
+          <p className="text-sm text-[#18181B] leading-relaxed">
+            {form.selectedPlan
+              ? 'Feel free to review or change your pricing tier anytime—regardless of whether you decide to use us for a consultation, we’ll still give you a call to discuss your trip.'
+              : 'You’re welcome to explore and select a pricing tier below—and regardless of whether you decide to use us for a consultation, we’ll still give you a call to discuss your trip.'}
+          </p>
+          {onOpenPricing && (
+            <button
+              type="button"
+              onClick={() => {
+                playSoftClick(soundEnabled);
+                onOpenPricing();
+              }}
+              className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold text-[#1E3A8A] hover:text-[#172554] underline underline-offset-4 transition-colors"
+            >
+              {form.selectedPlan ? 'Review or Change Pricing Tier' : 'Select a Pricing Tier'}
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        <div
+          className={`mt-8 pt-6 border-t border-[#EFECE4] grid grid-cols-1 gap-6 text-sm ${
+            form.selectedPlan ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'
+          }`}
+        >
+          {form.selectedPlan && (
+            <div>
+              <div className="text-xs text-stone-500">Selected Tier</div>
+              <div className="font-semibold text-[#1E3A8A] mt-1">{form.selectedPlan}</div>
+            </div>
+          )}
           <div>
             <div className="text-xs text-stone-500">Branch Selected</div>
             <div className="font-medium text-[#18181B] mt-1">
-              {form.flightBooked === 'Yes' ? 'Flight Booked' : 'No Flight Booked Yet'}
+              {form.flightBooked === 'Yes' ? 'Flight Booked' : 'No, Exploratory Itinerary'}
             </div>
           </div>
           <div>
@@ -624,7 +681,7 @@ export function InquiryWizard({
                             form.flightBooked === 'No' ? 'text-[#1E3A8A]' : 'text-[#18181B]'
                           }`}
                         >
-                          No flight booked yet
+                          No, Exploratory Itinerary
                         </span>
                         <span
                           className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors duration-200 ${
@@ -654,7 +711,7 @@ export function InquiryWizard({
                     <span>
                       {form.flightBooked === 'Yes'
                         ? 'Flight booked path selected — click Continue to enter your destination and flight dates.'
-                        : 'No flight yet path selected — click Continue to share your destination, travel month, and trip length.'}
+                        : 'No, Exploratory Itinerary selected — click Continue to share your destination, travel month, and trip length.'}
                     </span>
                   </motion.div>
                 )}
@@ -665,7 +722,7 @@ export function InquiryWizard({
             {step === 2 && form.flightBooked === 'No' && (
               <div>
                 <div className="text-xs font-medium text-stone-500">
-                  02 · No Flight Booked Yet · Required
+                  02 · No, Exploratory Itinerary · Required
                 </div>
                 <h2 className="font-display text-2xl sm:text-3xl font-medium tracking-tight text-[#18181B] mt-1.5 text-balance">
                   Where do you want to go?

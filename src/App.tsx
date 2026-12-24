@@ -29,9 +29,11 @@ import {
   clearSavedRetainer,
   loadSavedRetainer,
   saveRetainerLocally,
+  SINGLE_TRIP_TIERS,
   type BillingCadence,
   type RetainerTierId,
   type SavedRetainerEnrollment,
+  type SingleTripTier,
 } from './data/retainers';
 import { INITIAL_FORM_STATE, type TravelFormState } from './data/travelForm';
 import { auth, googleProvider, OWNER_ADMIN_EMAIL } from './firebase';
@@ -48,6 +50,7 @@ import {
 import {
   fetchPublicSiteStats,
   saveOwnerSiteStats,
+  submitInquiryPlanSelection,
   type PublicSiteStats,
 } from './utils/submitForm';
 
@@ -102,6 +105,8 @@ export default function App() {
   const [step, setStep] = useState<number>(1);
   const soundEnabled = true;
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+  const [postBookingPricingRef, setPostBookingPricingRef] = useState<string | null>(null);
+  const [tierJustSelected, setTierJustSelected] = useState<boolean>(false);
   const [editingRequestId, setEditingRequestId] = useState<string | null>(null);
   const [confettiKey, setConfettiKey] = useState<number>(0);
   const [requests, setRequests] = useState<SubmittedRequest[]>(() => loadSubmittedRequests());
@@ -221,6 +226,7 @@ export default function App() {
   };
 
   const openPage = (target: 'pricing' | 'checkout' | 'about' | 'trips' | 'owner') => {
+    setPostBookingPricingRef(null);
     const targetHash =
       target === 'pricing'
         ? '#pricing'
@@ -244,6 +250,64 @@ export default function App() {
     setCheckoutTierId(tierId);
     setCheckoutCadence(cadence);
     openPage('checkout');
+  };
+
+  const handleSelectSingleTrip = (tierId: SingleTripTier['id']) => {
+    const tier = SINGLE_TRIP_TIERS.find((t) => t.id === tierId);
+    const tierName = tier ? tier.name : '';
+    setPostBookingPricingRef(null);
+    setTierJustSelected(false);
+    if (submittedRef) {
+      setForm({ ...INITIAL_FORM_STATE, selectedPlan: tierName });
+      setSubmittedRef(null);
+      setEditingRequestId(null);
+      setStep(1);
+    } else {
+      setForm((prev) => ({ ...prev, selectedPlan: tierName }));
+      setStep(1);
+    }
+    navigateToFormSection('#inquiry-studio');
+  };
+
+  const handleOpenPostBookingPricing = () => {
+    const refCode = submittedRef;
+    setPage('pricing');
+    setPostBookingPricingRef(refCode);
+    if (typeof window !== 'undefined') {
+      if (window.location.hash !== '#pricing') {
+        window.history.pushState(null, '', '#pricing');
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleSelectPostBookingTier = (tierName: string) => {
+    const refCode = postBookingPricingRef || submittedRef;
+    const cleanTier = tierName.trim();
+    setForm((prev) => ({ ...prev, selectedPlan: cleanTier }));
+    if (refCode) {
+      const now = new Date().toISOString();
+      setRequests((prev) =>
+        prev.map((r) =>
+          r.referenceCode === refCode
+            ? {
+                ...r,
+                updatedAt: now,
+                form: {
+                  ...r.form,
+                  selectedPlan: cleanTier,
+                },
+              }
+            : r
+        )
+      );
+      void submitInquiryPlanSelection(refCode, cleanTier).catch(() => {
+        // Non-fatal background sync error
+      });
+    }
+    setPostBookingPricingRef(null);
+    setTierJustSelected(true);
+    navigateToFormSection('#inquiry-studio');
   };
 
   const handleCompleteRetainerEnrollment = (enrollment: SavedRetainerEnrollment) => {
@@ -280,6 +344,7 @@ export default function App() {
       travelerName: (form.travelerName || '').trim(),
       travelerContact: (form.travelerContact || '').trim(),
       additionalInfo: (form.additionalInfo || '').trim(),
+      selectedPlan: (form.selectedPlan || '').trim(),
       highlights: [...form.highlights] as [string, string, string],
       excitedFor: [...form.excitedFor] as [string, string, string],
     };
@@ -311,6 +376,8 @@ export default function App() {
     });
 
     setSubmittedRef(referenceCode);
+    setPostBookingPricingRef(null);
+    setTierJustSelected(false);
     setEditingRequestId(null);
     setConfettiKey((k) => k + 1);
   };
@@ -364,6 +431,8 @@ export default function App() {
     setForm(INITIAL_FORM_STATE);
     setStep(1);
     setSubmittedRef(null);
+    setPostBookingPricingRef(null);
+    setTierJustSelected(false);
     setEditingRequestId(null);
   };
 
@@ -599,8 +668,19 @@ export default function App() {
             currency={currency}
             exchangeRates={exchangeRates}
             onSelectRetainer={handleSelectRetainer}
+            onSelectSingleTrip={handleSelectSingleTrip}
+            isPostBookingSelection={Boolean(postBookingPricingRef)}
+            postBookingRef={postBookingPricingRef}
+            onSelectPostBookingTier={handleSelectPostBookingTier}
             onStartInquiry={() => navigateToFormSection('#inquiry-studio')}
-            onBackHome={() => navigateToFormSection('#top')}
+            onBackHome={() => {
+              if (postBookingPricingRef) {
+                setPostBookingPricingRef(null);
+                navigateToFormSection('#inquiry-studio');
+              } else {
+                navigateToFormSection('#top');
+              }
+            }}
           />
         ) : page === 'checkout' ? (
           <RetainerCheckoutPage
@@ -758,6 +838,35 @@ export default function App() {
                 </div>
               )}
 
+              {form.selectedPlan?.trim() && (
+                <div className="mb-4 px-4 py-3 rounded-xl bg-[#EFF6FF] border border-[#93C5FD] flex flex-wrap items-center justify-between gap-3 text-xs text-[#1E3A8A]">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="font-medium">Selected pricing tier:</span>
+                    <span className="font-semibold text-[#18181B]">
+                      {form.selectedPlan.trim()}
+                    </span>
+                  </span>
+                  <div className="flex items-center gap-4">
+                    <button
+                      type="button"
+                      onClick={() => openPage('pricing')}
+                      className="font-medium underline underline-offset-4 hover:text-[#172554]"
+                    >
+                      Change Tier
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setForm((prev) => ({ ...prev, selectedPlan: '' }))}
+                      className="inline-flex items-center gap-1 font-medium text-stone-600 hover:text-[#18181B]"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      Clear
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
                 <div className="lg:col-span-7 xl:col-span-8">
                   <InquiryWizard
@@ -766,12 +875,14 @@ export default function App() {
                     soundEnabled={soundEnabled}
                     submittedRef={submittedRef}
                     editingRequestId={editingRequestId}
+                    tierJustSelected={tierJustSelected}
                     currency={currency}
                     exchangeRates={exchangeRates}
                     onChangeForm={setForm}
                     onStepChange={setStep}
                     onSubmitted={handleSubmitted}
                     onViewRequests={() => openPage('trips')}
+                    onOpenPricing={handleOpenPostBookingPricing}
                     onReset={handleReset}
                   />
                 </div>

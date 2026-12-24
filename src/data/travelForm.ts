@@ -21,6 +21,7 @@ export interface TravelFormState {
   // Shared across branches (maps to branch-specific Google Form entry ID on submit)
   budget: string;
   additionalInfo?: string;
+  selectedPlan?: string;
 }
 
 export const INITIAL_FORM_STATE: TravelFormState = {
@@ -39,6 +40,7 @@ export const INITIAL_FORM_STATE: TravelFormState = {
   excitedFor: ['', '', ''],
   budget: '',
   additionalInfo: '',
+  selectedPlan: '',
 };
 
 export interface MonthOption {
@@ -109,6 +111,40 @@ export const DESTINATION_IDEAS: DestinationIdea[] = [
   { city: 'Queenstown, New Zealand', code: 'ZQN', region: 'Oceania', bestMonths: 'Dec–Mar' },
   { city: 'Paris, France', code: 'CDG', region: 'Western Europe', bestMonths: 'Apr–Jun · Sep–Oct' },
   { city: 'Marrakech, Morocco', code: 'RAK', region: 'North Africa', bestMonths: 'Mar–May · Oct–Nov' },
+  { city: 'Kanazawa, Japan', code: 'KMQ', region: 'East Asia', bestMonths: 'Apr–May · Oct–Nov' },
+  { city: 'Fukuoka, Japan', code: 'FUK', region: 'East Asia', bestMonths: 'Mar–May · Oct–Nov' },
+  { city: 'Sapporo, Japan', code: 'CTS', region: 'East Asia', bestMonths: 'Jan–Feb · Jul–Aug' },
+  { city: 'Taipei, Taiwan', code: 'TPE', region: 'East Asia', bestMonths: 'Oct–Apr' },
+  { city: 'Jeju Island, South Korea', code: 'CJU', region: 'East Asia', bestMonths: 'Apr–Jun · Sep–Oct' },
+  { city: 'Chiang Mai, Thailand', code: 'CNX', region: 'Southeast Asia', bestMonths: 'Nov–Feb' },
+  { city: 'Hoi An, Vietnam', code: 'DAD', region: 'Southeast Asia', bestMonths: 'Feb–Apr' },
+  { city: 'Luang Prabang, Laos', code: 'LPQ', region: 'Southeast Asia', bestMonths: 'Nov–Feb' },
+  { city: 'Ubud, Bali', code: 'DPS', region: 'Southeast Asia', bestMonths: 'May–Sep' },
+  { city: 'Penang, Malaysia', code: 'PEN', region: 'Southeast Asia', bestMonths: 'Dec–Feb' },
+  { city: 'Kotor, Montenegro', code: 'TGD', region: 'Balkans', bestMonths: 'May–Sep' },
+  { city: 'Dubrovnik, Croatia', code: 'DBV', region: 'Mediterranean', bestMonths: 'May–Jun · Sep–Oct' },
+  { city: 'Ljubljana, Slovenia', code: 'LJU', region: 'Central Europe', bestMonths: 'May–Sep' },
+  { city: 'San Sebastián, Spain', code: 'EAS', region: 'Iberia', bestMonths: 'May–Sep' },
+  { city: 'Seville, Spain', code: 'SVQ', region: 'Iberia', bestMonths: 'Mar–May · Oct–Nov' },
+  { city: 'Bergen, Norway', code: 'BGO', region: 'Nordics', bestMonths: 'May–Aug' },
+  { city: 'Tromsø, Norway', code: 'TOS', region: 'Nordics', bestMonths: 'Nov–Mar · Jun–Jul' },
+  { city: 'Dolomites, Italy', code: 'VCE', region: 'Alps', bestMonths: 'Jun–Sep · Jan–Feb' },
+  { city: 'Sicily, Italy', code: 'PMO', region: 'Mediterranean', bestMonths: 'Apr–Jun · Sep–Oct' },
+  { city: 'Milos, Greece', code: 'MLO', region: 'Mediterranean', bestMonths: 'May–Jun · Sep' },
+  { city: 'Edinburgh, Scotland', code: 'EDI', region: 'British Isles', bestMonths: 'May–Sep' },
+  { city: 'Prague, Czechia', code: 'PRG', region: 'Central Europe', bestMonths: 'Apr–May · Sep–Oct' },
+  { city: 'Cusco, Peru', code: 'CUZ', region: 'South America', bestMonths: 'May–Sep' },
+  { city: 'Mendoza, Argentina', code: 'MDZ', region: 'South America', bestMonths: 'Mar–May · Sep–Nov' },
+  { city: 'Cartagena, Colombia', code: 'CTG', region: 'South America', bestMonths: 'Dec–Apr' },
+  { city: 'Patagonia, Chile', code: 'PUQ', region: 'South America', bestMonths: 'Nov–Mar' },
+  { city: 'Banff, Canada', code: 'YYC', region: 'North America', bestMonths: 'Jun–Sep · Jan–Mar' },
+  { city: 'Quebec City, Canada', code: 'YQB', region: 'North America', bestMonths: 'Jun–Oct · Dec–Feb' },
+  { city: 'Santa Fe, USA', code: 'SAF', region: 'North America', bestMonths: 'Sep–Nov · Apr–May' },
+  { city: 'Cape Town, South Africa', code: 'CPT', region: 'Southern Africa', bestMonths: 'Nov–Mar' },
+  { city: 'Petra, Jordan', code: 'AMM', region: 'Middle East', bestMonths: 'Mar–May · Oct–Nov' },
+  { city: 'Muscat, Oman', code: 'MCT', region: 'Middle East', bestMonths: 'Oct–Mar' },
+  { city: 'Fiji', code: 'NAN', region: 'South Pacific', bestMonths: 'May–Oct' },
+  { city: 'Tasmania, Australia', code: 'HBA', region: 'Oceania', bestMonths: 'Nov–Mar' },
 ];
 
 export const EXCITED_PROMPTS = [

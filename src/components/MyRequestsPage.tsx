@@ -215,6 +215,7 @@ export function MyRequestsPage({
         (req.form.travelerName || '').toLowerCase().includes(q) ||
         (req.form.travelerContact || '').toLowerCase().includes(q) ||
         (req.form.additionalInfo || '').toLowerCase().includes(q) ||
+        (req.form.selectedPlan || '').toLowerCase().includes(q) ||
         req.personalNote.toLowerCase().includes(q)
       );
     });
@@ -292,6 +293,7 @@ export function MyRequestsPage({
       travelerName: (draftForm.travelerName || '').trim(),
       travelerContact: (draftForm.travelerContact || '').trim(),
       additionalInfo: (draftForm.additionalInfo || '').trim(),
+      selectedPlan: (draftForm.selectedPlan || '').trim(),
     };
 
     if (!resubmitToGoogle) {
@@ -330,6 +332,7 @@ export function MyRequestsPage({
               duration: cleanedDraft.duration,
               budget: cleanedDraft.budget,
               additionalInfo: cleanedDraft.additionalInfo,
+              selectedPlan: cleanedDraft.selectedPlan || '',
             }
           : {
               flightBooked: 'Yes' as const,
@@ -347,6 +350,7 @@ export function MyRequestsPage({
               excitedFor:
                 cleanedDraft.firstTime === 'Yes' ? joinTripleNotes(cleanedDraft.excitedFor) : '',
               additionalInfo: cleanedDraft.additionalInfo,
+              selectedPlan: cleanedDraft.selectedPlan || '',
             };
 
       const data = await submitTravelInquiry(payload);
@@ -390,6 +394,7 @@ export function MyRequestsPage({
       'HKK CONCIERGE TRAVEL — MY TRIPS BRIEF',
       `Reference: ${req.referenceCode}`,
       `Status: ${req.customerStatus}`,
+      f.selectedPlan?.trim() ? `Selected Tier: ${f.selectedPlan.trim()}` : null,
       f.travelerName?.trim() ? `Traveler: ${f.travelerName.trim()}` : null,
       f.travelerContact?.trim() ? `Best Contact: ${f.travelerContact.trim()}` : null,
       `Flight Booked: ${f.flightBooked}`,
@@ -731,7 +736,7 @@ export function MyRequestsPage({
                           ? f.flightNumber
                             ? `Flight ${f.flightNumber}`
                             : 'Flight Booked'
-                          : 'No Flight Booked Yet'}
+                          : 'No, Exploratory Itinerary'}
                       </div>
                     </div>
 
@@ -746,7 +751,20 @@ export function MyRequestsPage({
                     </div>
 
                     {/* Summary Details */}
-                    <dl className="mt-5 pt-5 border-t border-[#EFECE4] grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+                    <dl
+                      className={`mt-5 pt-5 border-t border-[#EFECE4] grid grid-cols-1 gap-4 text-sm ${
+                        f.selectedPlan?.trim() ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'
+                      }`}
+                    >
+                      {f.selectedPlan?.trim() && (
+                        <div>
+                          <dt className="text-xs text-stone-500">Selected Tier</dt>
+                          <dd className="font-semibold text-[#1E3A8A] mt-1">
+                            {f.selectedPlan.trim()}
+                          </dd>
+                        </div>
+                      )}
+
                       <div>
                         <dt className="text-xs text-stone-500">Travel Window</dt>
                         <dd className="font-mono-tabular font-medium text-[#18181B] mt-1">

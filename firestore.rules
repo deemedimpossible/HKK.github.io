@@ -70,6 +70,7 @@ service cloud.firestore {
           'missed',
           'excitedFor',
           'additionalInfo',
+          'selectedPlan',
           'googleFormStatus',
           'ownerStatus',
           'ownerNotes',
@@ -111,6 +112,7 @@ service cloud.firestore {
         && data.excitedFor.size() <= 1200
         && data.additionalInfo is string
         && data.additionalInfo.size() <= 1500
+        && (!('selectedPlan' in data) || (data.selectedPlan is string && data.selectedPlan.size() <= 60))
         && data.googleFormStatus in ['synced', 'unverified', 'unavailable']
         && data.ownerStatus in ['New', 'Reviewing', 'Itinerary Sent', 'Booked', 'Archived']
         && data.ownerNotes is string
@@ -480,6 +482,43 @@ service cloud.firestore {
         ]);
 
       allow delete: if isValidId(enrollmentId) && isOwnerAdmin();
+    }
+
+    function isValidInquiryPlanSelection(data) {
+      return data.keys().hasAll([
+          'referenceCode',
+          'selectedPlan',
+          'source',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'referenceCode',
+          'selectedPlan',
+          'source',
+          'createdAt'
+        ])
+        && data.referenceCode is string
+        && data.referenceCode.size() >= 4
+        && data.referenceCode.size() <= 32
+        && data.referenceCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.selectedPlan is string
+        && data.selectedPlan.size() >= 1
+        && data.selectedPlan.size() <= 60
+        && data.source is string
+        && data.source.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    match /inquiry_plan_selections/{selectionId} {
+      allow get: if isValidId(selectionId) && isOwnerAdmin();
+      allow list: if isOwnerAdmin();
+
+      allow create: if isValidId(selectionId)
+        && isValidInquiryPlanSelection(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(selectionId) && isOwnerAdmin();
     }
   }
 }

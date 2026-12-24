@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -101,6 +102,7 @@ interface FirestoreInquiryRecord {
   missed: string;
   excitedFor: string;
   additionalInfo: string;
+  selectedPlan: string;
   googleFormStatus: 'synced' | 'unverified' | 'unavailable';
   ownerStatus: OwnerStatus;
   ownerNotes: string;
@@ -175,6 +177,7 @@ export function OwnerDashboardPage({
   const [retainerNoteDrafts, setRetainerNoteDrafts] = useState<Record<string, string>>({});
   const [confirmDeleteRetainerId, setConfirmDeleteRetainerId] = useState<string | null>(null);
   const [workspacesByRef, setWorkspacesByRef] = useState<Record<string, SyncedWorkspaceRecord>>({});
+  const [planSelectionsByRef, setPlanSelectionsByRef] = useState<Record<string, string>>({});
   const [collapsedWorkspaceIds, setCollapsedWorkspaceIds] = useState<Record<string, boolean>>({});
   const [expandedFallbackCalendarIds, setExpandedFallbackCalendarIds] = useState<
     Record<string, boolean>
@@ -245,6 +248,7 @@ export function OwnerDashboardPage({
             missed: String(data.missed || ''),
             excitedFor: String(data.excitedFor || ''),
             additionalInfo: String(data.additionalInfo || ''),
+            selectedPlan: String(data.selectedPlan || ''),
             googleFormStatus:
               data.googleFormStatus === 'synced' || data.googleFormStatus === 'unverified'
                 ? data.googleFormStatus
@@ -423,10 +427,38 @@ export function OwnerDashboardPage({
       }
     );
 
+    const qPlanSelections = query(
+      collection(db, 'inquiry_plan_selections'),
+      orderBy('createdAt', 'desc'),
+      limit(200)
+    );
+    const unsubPlanSelections = onSnapshot(
+      qPlanSelections,
+      (snapshot) => {
+        const nextPlans: Record<string, string> = {};
+        for (const docSnap of snapshot.docs) {
+          const data = docSnap.data();
+          const refCode = String(data.referenceCode || '').trim();
+          const plan = String(data.selectedPlan || '').trim();
+          if (!refCode || !plan || nextPlans[refCode]) continue;
+          nextPlans[refCode] = plan;
+        }
+        setPlanSelectionsByRef(nextPlans);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'inquiry_plan_selections');
+        } catch (wrapped) {
+          setFirestoreAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+      }
+    );
+
     return () => {
       unsubInquiries();
       unsubWorkspaces();
       unsubRetainers();
+      unsubPlanSelections();
     };
   }, [authReady, isAuthorizedOwner]);
 
@@ -520,9 +552,17 @@ export function OwnerDashboardPage({
     await signOut(auth);
   };
 
+  const inquiriesWithResolvedPlan = useMemo(() => {
+    return inquiries.map((item) => {
+      const latestPlan = planSelectionsByRef[item.referenceCode];
+      if (!latestPlan || latestPlan === item.selectedPlan) return item;
+      return { ...item, selectedPlan: latestPlan };
+    });
+  }, [inquiries, planSelectionsByRef]);
+
   const filteredInquiries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return inquiries.filter((item) => {
+    return inquiriesWithResolvedPlan.filter((item) => {
       if (statusFilter !== 'All' && item.ownerStatus !== statusFilter) return false;
       if (flightFilter !== 'All' && item.flightBooked !== flightFilter) return false;
       if (!q) return true;
@@ -547,11 +587,12 @@ export function OwnerDashboardPage({
         item.travelerContact.toLowerCase().includes(q) ||
         item.flightNumber.toLowerCase().includes(q) ||
         item.additionalInfo.toLowerCase().includes(q) ||
+        item.selectedPlan.toLowerCase().includes(q) ||
         item.ownerNotes.toLowerCase().includes(q) ||
         workspaceMatches
       );
     });
-  }, [inquiries, workspacesByRef, statusFilter, flightFilter, searchQuery]);
+  }, [inquiriesWithResolvedPlan, workspacesByRef, statusFilter, flightFilter, searchQuery]);
 
   const counts = useMemo(() => {
     const newCount = inquiries.filter((i) => i.ownerStatus === 'New').length;
@@ -776,6 +817,7 @@ export function OwnerDashboardPage({
       `HKK Concierge Travel · Inquiry ${item.referenceCode}`,
       `Submitted: ${new Date(item.createdAtMs).toLocaleString()}`,
       `Status: ${item.ownerStatus}`,
+      item.selectedPlan ? `Selected Tier: ${item.selectedPlan}` : null,
       item.travelerName ? `Traveler: ${item.travelerName}` : null,
       item.travelerContact ? `Contact: ${item.travelerContact}` : null,
       `Destination: ${item.destination}`,
@@ -833,6 +875,7 @@ export function OwnerDashboardPage({
       'Reference',
       'Submitted At',
       'Owner Status',
+      'Selected Tier',
       'Traveler Name',
       'Contact',
       'Flight Booked',
@@ -855,6 +898,7 @@ export function OwnerDashboardPage({
       item.referenceCode,
       new Date(item.createdAtMs).toISOString(),
       item.ownerStatus,
+      item.selectedPlan,
       item.travelerName,
       item.travelerContact,
       item.flightBooked,
@@ -1482,7 +1526,7 @@ export function OwnerDashboardPage({
                         : 'bg-[#F7F5F0] text-stone-700 border-[#E4DFD5] hover:bg-[#EDE9E0]'
                     }`}
                   >
-                    {f === 'All' ? 'All Flights' : f === 'Yes' ? 'Flight Booked' : 'No Flight Yet'}
+                    {f === 'All' ? 'All Flights' : f === 'Yes' ? 'Flight Booked' : 'No, Exploratory Itinerary'}
                   </button>
                 ))}
               </div>
@@ -1568,6 +1612,11 @@ export function OwnerDashboardPage({
                           <span className="font-mono-tabular text-xs font-semibold text-stone-500">
                             {airportCode}
                           </span>
+                          {item.selectedPlan && (
+                            <span className="font-mono-tabular text-xs font-semibold text-[#1E3A8A] bg-[#EFF6FF] border border-[#BFDBFE] px-2.5 py-0.5 rounded-md">
+                              Tier: {item.selectedPlan}
+                            </span>
+                          )}
                         </h2>
 
                         {(item.travelerName || item.travelerContact) && (
@@ -1657,7 +1706,22 @@ export function OwnerDashboardPage({
                     </div>
 
                     {/* Key Specs Grid */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 py-4 text-sm border-b border-[#EFECE4]">
+                    <div
+                      className={`grid grid-cols-1 gap-4 py-4 text-sm border-b border-[#EFECE4] ${
+                        item.selectedPlan ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'
+                      }`}
+                    >
+                      {item.selectedPlan && (
+                        <div>
+                          <div className="text-[11px] uppercase tracking-wider text-stone-500">
+                            Selected Tier
+                          </div>
+                          <div className="mt-1 font-semibold text-[#1E3A8A]">
+                            {item.selectedPlan}
+                          </div>
+                        </div>
+                      )}
+
                       <div>
                         <div className="text-[11px] uppercase tracking-wider text-stone-500">
                           Flight &amp; Timing
@@ -1677,7 +1741,7 @@ export function OwnerDashboardPage({
                             <div>
                               {item.travelMonth || 'Flexible month'} · {item.duration || 'Flexible'}
                             </div>
-                            <div className="text-xs text-stone-600 mt-0.5">No flight booked yet</div>
+                            <div className="text-xs text-stone-600 mt-0.5">No, Exploratory Itinerary</div>
                           </div>
                         )}
                       </div>

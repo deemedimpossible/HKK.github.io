@@ -2617,7 +2617,7 @@ export function TripPlannerSection({
                   <dd className="font-medium text-[#18181B] mt-0.5">
                     {activeTrip.form.flightBooked === 'Yes'
                       ? activeTrip.form.flightNumber || 'Flight booked'
-                      : 'No flight booked yet'}
+                      : 'No, Exploratory Itinerary'}
                   </dd>
                 </div>
                 <div>

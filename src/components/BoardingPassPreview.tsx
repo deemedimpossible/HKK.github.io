@@ -88,6 +88,7 @@ export function BoardingPassPreview({
     const lines = [
       'HKK CONCIERGE TRAVEL — TRIP BRIEF',
       submittedRef ? `Reference: ${submittedRef}` : null,
+      form.selectedPlan?.trim() ? `Selected Tier: ${form.selectedPlan.trim()}` : null,
       form.travelerName?.trim() ? `Traveler: ${form.travelerName.trim()}` : null,
       form.travelerContact?.trim() ? `Best Contact: ${form.travelerContact.trim()}` : null,
       `Flight Booked: ${form.flightBooked || 'Pending'}`,
@@ -243,7 +244,7 @@ export function BoardingPassPreview({
                   ? `Booked · ${form.flightNumber.trim().toUpperCase()}`
                   : 'Booked'
                 : form.flightBooked === 'No'
-                  ? 'Not Booked Yet'
+                  ? 'No, Exploratory Itinerary'
                   : '—'}
             </dd>
           </div>
@@ -261,6 +262,15 @@ export function BoardingPassPreview({
             </dt>
             <dd className="font-mono-tabular font-medium text-[#18181B] mt-0.5">{timelineText}</dd>
           </div>
+
+          {form.selectedPlan?.trim() && (
+            <div className="col-span-2 pt-2 border-t border-[#EFECE4]">
+              <dt className="text-[11px] uppercase tracking-wider text-stone-500">
+                Selected Pricing Tier
+              </dt>
+              <dd className="font-semibold text-[#1E3A8A] mt-0.5">{form.selectedPlan.trim()}</dd>
+            </div>
+          )}
         </dl>
 
         {/* Live Notes Snippet if Entered */}

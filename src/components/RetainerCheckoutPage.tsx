@@ -261,8 +261,9 @@ export function RetainerCheckoutPage({
           Confirm your concierge retainer selection
         </h1>
         <p className="text-sm sm:text-base text-stone-600 mt-2.5 leading-relaxed">
-          Enter your contact details below to lock in your tier. No card is charged on this page—we
-          confirm fit first and send an invoice directly.
+          <span className="font-semibold text-[#1E3A8A]">No payment today.</span> Enter your
+          contact details below so we can get to know you, confirm we&apos;re the right fit, and
+          follow up directly before any invoice is sent.
         </p>
       </div>
 
